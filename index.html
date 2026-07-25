@@ -358,9 +358,9 @@ function stats(nv, periodsPerYear=252){
   const totalRet = nv[n-1]/nv[0]-1;
   const years = (n-1)/periodsPerYear;
   const cagr = years>0 ? Math.pow(nv[n-1]/nv[0], 1/years)-1 : 0;
-  // drawdown
+  // drawdown（mdd 與圖表同為「百分比數值」，例如 -52.3 代表 -52.3%）
   let peak=nv[0], mdd=0; const dd=[];
-  for(const v of nv){ if(v>peak)peak=v; const d=v/peak-1; dd.push(d*100); if(d<mdd)mdd=d; }
+  for(const v of nv){ if(v>peak)peak=v; const d=(v/peak-1)*100; dd.push(d); if(d<mdd)mdd=d; }
   // daily returns
   const rets=[]; for(let i=1;i<n;i++) rets.push(nv[i]/nv[i-1]-1);
   const mean=rets.reduce((a,b)=>a+b,0)/(rets.length||1);
