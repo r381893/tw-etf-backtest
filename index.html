@@ -131,7 +131,7 @@
     <label>交易策略</label>
     <select id="strategy">
       <option value="bh">買進持有（Buy &amp; Hold）</option>
-      <option value="ma">均線進出（收盤 &gt; MA 才持有正2）</option>
+      <option value="ma">均線加減碼（站上滿倉，跌破保留指定比例）</option>
     </select>
 
     <div id="maInputs" style="display:none;">
@@ -141,9 +141,12 @@
           <input type="number" id="maLen" value="20" min="2" max="200" />
         </div>
         <div>
-          <label>停損 %（0=不設）</label>
-          <input type="number" id="stop" value="0" min="0" max="50" />
+          <label>跌破均線後保留 %</label>
+          <input type="number" id="keepPct" value="70" min="0" max="100" step="5" />
         </div>
+      </div>
+      <div class="legend-note" style="margin-top:8px;">
+        站上均線＝100% 正2；跌破＝只留這個比例。<b>70</b>＝留七成、賣三成；<b>0</b>＝全出；<b>100</b>＝等同買進持有。
       </div>
     </div>
 
@@ -180,6 +183,7 @@
           <p><b>最大回檔(MDD)</b>：從高點跌到低點的最大帳面虧損，衡量「抱得住嗎」。</p>
           <p><b>年化波動</b>：淨值起伏幅度。<b>Sharpe</b>：每承受一單位波動換到多少報酬（越高越好，此處無風險利率設 0）。</p>
           <p><b>差額</b>：正2 實際報酬 −（指數報酬×槓桿）。正值是趨勢盤的複利加成，負值是震盪與內扣造成的耗損。</p>
+          <p><b>均線加減碼</b>：站上均線＝100% 正2；跌破＝只保留你填的比例（其餘當現金）。例如填 70＝留七成、賣三成。這比「全出全進」更適合正2，可降低回檔又不必完全錯過反彈。</p>
         </div>
       </details>
     </div>
@@ -269,35 +273,27 @@ function sma(arr, i, len){
   return s/len;
 }
 
-// 對「正2」套用均線進出策略（用指數判斷訊號），含停損
-function applyStrategy(index, lev, feeAnnualPct, strat, maLen, stopPct){
+// 均線加減碼：站上均線 = 滿倉正2；跌破 = 保留 keepPct% 倉位（其餘當現金、報酬為 0）。
+// 訊號一律用「前一日收盤 vs 均線」，避免未來函數。
+function applyStrategy(index, lev, feeAnnualPct, strat, maLen, keepPct){
   const dailyFee = (feeAnnualPct/100)/252;
-  const nv=[100]; const inMarket=[0]; let holding=false; let entryNav=null;
+  const keep = Math.max(0, Math.min(100, keepPct)) / 100;
+  const nv=[100]; const exposureHist=[0];
   for(let i=1;i<index.length;i++){
     const r = index[i]/index[i-1]-1;
-    // 決定「今天是否持有正2」：用昨天收盤的訊號（避免未來函數）
-    let wantHold;
-    if(strat==='bh'){ wantHold = true; }
-    else {
+    let exposure = 1; // buy & hold: always full
+    if(strat==='ma'){
       const ma = sma(index, i-1, maLen);
-      wantHold = ma!==null ? index[i-1] > ma : false;
+      if(ma===null) exposure = 0;           // 均線尚未成形：空手
+      else if(index[i-1] > ma) exposure = 1; // 站上：滿倉
+      else exposure = keep;                  // 跌破：保留指定比例
     }
-    let cur = nv[nv.length-1];
-    if(holding){
-      cur = cur*(1 + lev*r - dailyFee);
-      // 停損：跌破進場淨值一定 % 就出場
-      if(stopPct>0 && entryNav && cur <= entryNav*(1-stopPct/100)){
-        holding=false; entryNav=null;
-      } else if(!wantHold){
-        holding=false; entryNav=null;
-      }
-    } else {
-      if(wantHold){ holding=true; entryNav=cur; }
-    }
-    nv.push(cur);
-    inMarket.push(holding?1:0);
+    // 現金部位報酬 0；正2 部位吃槓桿日報酬與內扣
+    const cur = nv[nv.length-1] * (1 + exposure * (lev * r - dailyFee));
+    nv.push(Math.max(0, cur));
+    exposureHist.push(exposure);
   }
-  return {nv, inMarket};
+  return {nv, exposureHist};
 }
 
 // ---------- 績效指標 ----------
@@ -390,13 +386,14 @@ async function run(){
 
   const lev=+$('lev').value, fee=+$('fee').value;
   const strat=$('strategy').value;
-  const maLen=+$('maLen').value, stop=+$('stop').value;
+  const maLen=+$('maLen').value, keepPct=+$('keepPct').value;
 
   // 三條淨值：指數(1x)、正2買進持有、正2策略
   const idxNav = index.map(p=>p/index[0]*100);
   const lev2BH = buildLeveraged(index, lev, fee);
-  const stratRes = applyStrategy(index, lev, fee, strat, maLen, stop);
+  const stratRes = applyStrategy(index, lev, fee, strat, maLen, keepPct);
   const lev2Strat = stratRes.nv;
+  const avgExp = stratRes.exposureHist.reduce((a,b)=>a+b,0) / Math.max(1, stratRes.exposureHist.length-1);
 
   const sIdx=stats(idxNav), sBH=stats(lev2BH), sSt=stats(lev2Strat);
 
@@ -405,10 +402,11 @@ async function run(){
   const decay = sBH.totalRet - idealLev;
 
   // 統計卡
+  const active = strat==='bh' ? sBH : sSt;
   $('stats').innerHTML = `
-    <div class="stat"><div class="k">正2 總報酬（${strat==='bh'?'買進持有':'策略'}）</div><div class="v ${cls((strat==='bh'?sBH:sSt).totalRet)}">${fmtPct((strat==='bh'?sBH:sSt).totalRet)}</div></div>
-    <div class="stat"><div class="k">最大回檔 MDD</div><div class="v neg">${(strat==='bh'?sBH:sSt).mdd.toFixed(1)}%</div></div>
-    <div class="stat"><div class="k">Sharpe</div><div class="v">${(strat==='bh'?sBH:sSt).sharpe.toFixed(2)}</div></div>
+    <div class="stat"><div class="k">正2 總報酬（${strat==='bh'?'買進持有':'策略'}）</div><div class="v ${cls(active.totalRet)}">${fmtPct(active.totalRet)}</div></div>
+    <div class="stat"><div class="k">最大回檔 MDD</div><div class="v neg">${active.mdd.toFixed(1)}%</div></div>
+    <div class="stat"><div class="k">${strat==='bh'?'Sharpe':'平均倉位'}</div><div class="v">${strat==='bh'?active.sharpe.toFixed(2):(avgExp*100).toFixed(0)+'%'}</div></div>
   `;
 
   // 表格
@@ -422,9 +420,14 @@ async function run(){
       <tr><td>Sharpe</td><td>${sIdx.sharpe.toFixed(2)}</td><td>${sBH.sharpe.toFixed(2)}</td><td>${sSt.sharpe.toFixed(2)}</td></tr>
     </tbody>`;
 
-  $('decayNote').innerHTML = `指數總報酬 <b>${fmtPct(sIdx.totalRet)}</b> × ${lev} 倍 = 單純相乘 <b>${fmtPct(idealLev)}</b>；正2 實際買進持有 <b>${fmtPct(sBH.totalRet)}</b>，`
-    + `差額 <b class="${cls(decay)}">${decay>=0?'+':''}${fmtPct(decay)}</b>（${decay>=0?'複利加成':'震盪耗損'}）。`
-    + `單邊趨勢盤，每日重設會讓正2 <b>贏過</b>指數×${lev}；反覆震盪盤則會<b>落後</b>。`;
+  let note = `指數總報酬 <b>${fmtPct(sIdx.totalRet)}</b> × ${lev} 倍 = 單純相乘 <b>${fmtPct(idealLev)}</b>；正2 實際買進持有 <b>${fmtPct(sBH.totalRet)}</b>，`
+    + `差額 <b class="${cls(decay)}">${decay>=0?'+':''}${fmtPct(decay)}</b>（${decay>=0?'複利加成':'震盪耗損'}）。`;
+  if(strat==='ma'){
+    note += ` 策略設定：站上 ${maLen} 日線滿倉，跌破保留 <b>${keepPct}%</b>（平均倉位 ${(avgExp*100).toFixed(0)}%）。`;
+  } else {
+    note += ` 單邊趨勢盤，每日重設會讓正2 <b>贏過</b>指數×${lev}；反覆震盪盤則會<b>落後</b>。`;
+  }
+  $('decayNote').innerHTML = note;
 
   drawEquity(labels, idxNav, lev2BH, lev2Strat, strat);
   drawDD(labels, sIdx.dd, sBH.dd, sSt.dd, strat);
