@@ -88,8 +88,6 @@
       <option value="0050">0050 元大台灣50（真實股價，內建）</option>
       <option value="twii">加權指數 → 合成理論正2（內建）</option>
       <option value="twse">加權指數（即時向證交所抓最新）→ 合成正2</option>
-      <option value="sim">模擬指數（幾何布朗運動）</option>
-      <option value="csv">貼上自己的收盤價</option>
     </select>
     <div class="legend-note" id="sourceHint"></div>
 
@@ -104,25 +102,6 @@
         <option value="all">全部（自 2020）</option>
       </select>
       <div class="legend-note" id="fetchStatus"></div>
-    </div>
-
-    <div id="simInputs" style="display:none;">
-      <label>交易日數 <span class="range-val" id="daysVal">504</span></label>
-      <input type="range" id="days" min="60" max="1260" step="10" value="504" />
-
-      <label>年化報酬（drift）% <span class="range-val" id="driftVal">8</span></label>
-      <input type="range" id="drift" min="-20" max="30" step="1" value="8" />
-
-      <label>年化波動率 % <span class="range-val" id="volVal">20</span></label>
-      <input type="range" id="vol" min="5" max="60" step="1" value="20" />
-
-      <label>亂數種子（同種子＝同走勢）</label>
-      <input type="number" id="seed" value="42" />
-    </div>
-
-    <div id="csvInputs" style="display:none;">
-      <label>收盤價（每行一個數字，或逗號分隔）</label>
-      <textarea id="csvData" placeholder="17000&#10;17120&#10;16980&#10;..."></textarea>
     </div>
 
     <hr style="border-color:var(--border); margin:16px 0;" />
@@ -164,7 +143,6 @@
     </div>
 
     <button id="run">執行回測</button>
-    <button id="reroll" class="secondary" style="display:none;">換一組模擬走勢</button>
 
     <div class="warn">
       本工具為教學用途，非投資建議。真實 ETF 用證交所收盤價；「合成正2」才是用加權指數每日×槓桿粗估。過去績效不代表未來。
@@ -206,27 +184,6 @@
 
 <script>
 // ---------- 工具函式 ----------
-function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
-function gaussian(rng){let u=0,v=0;while(u===0)u=rng();while(v===0)v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
-
-// 產生模擬指數（幾何布朗運動）
-function simIndex(days, driftPct, volPct, seed){
-  const rng = mulberry32(seed>>>0);
-  const mu = driftPct/100, sigma = volPct/100;
-  const dt = 1/252;
-  const prices = [10000];
-  for(let i=0;i<days;i++){
-    const z = gaussian(rng);
-    const ret = (mu - 0.5*sigma*sigma)*dt + sigma*Math.sqrt(dt)*z;
-    prices.push(prices[prices.length-1]*Math.exp(ret));
-  }
-  return prices;
-}
-
-function parseCSV(text){
-  const nums = text.split(/[\s,]+/).map(s=>parseFloat(s)).filter(x=>!isNaN(x)&&x>0);
-  return nums;
-}
 
 // 從證交所逐月取得發行量加權股價指數。回傳收盤價及日期。
 async function fetchTWSE(monthCount){
@@ -387,7 +344,6 @@ function stats(nv, periodsPerYear=252){
 // ---------- UI 綁定 ----------
 const $=id=>document.getElementById(id);
 const bind=(id,valId,fmt=v=>v)=>{ const el=$(id); const out=$(valId); const upd=()=>out.textContent=fmt(el.value); el.addEventListener('input',upd); upd(); };
-bind('days','daysVal'); bind('drift','driftVal'); bind('vol','volVal');
 bind('lev','levVal',v=>Number(v).toFixed(1)); bind('fee','feeVal',v=>Number(v).toFixed(1));
 
 const SOURCE_HINT = {
@@ -395,18 +351,13 @@ const SOURCE_HINT = {
   '0050': '使用證交所 0050 真實收盤價。對照線為同期間加權指數。',
   'twii': '用加權指數日報酬合成「理論正2」，不是 00631L 真實股價。可調槓桿與內扣費用。',
   'twse': '即時下載加權指數後合成理論正2（較慢，可能被限流）。',
-  'sim': '亂數模擬走勢，用來感受震盪耗損，不是真實市場。',
-  'csv': '貼上你自己的收盤價序列後回測。',
 };
 
 function updateSourceUI(){
   const source=$('dataSource').value;
   const builtin = source==='00631L'||source==='0050'||source==='twii';
-  $('twseInputs').style.display=(builtin||source==='twse')?'block':'none';
-  $('csvInputs').style.display=source==='csv'?'block':'none';
-  $('simInputs').style.display=source==='sim'?'block':'none';
-  $('reroll').style.display=source==='sim'?'block':'none';
-  $('synthParams').style.display=(source==='twii'||source==='twse'||source==='sim'||source==='csv')?'block':'none';
+  $('twseInputs').style.display='block';
+  $('synthParams').style.display=(source==='twii'||source==='twse')?'block':'none';
   $('run').textContent=source==='twse'?'下載資料並回測':'執行回測';
   $('sourceHint').textContent=SOURCE_HINT[source]||'';
   if(builtin && window.MARKET){
@@ -424,7 +375,6 @@ $('strategy').addEventListener('change',e=>{
   $('maInputs').style.display=e.target.value==='ma'?'block':'none';
 });
 $('run').addEventListener('click',run);
-$('reroll').addEventListener('click',()=>{ $('seed').value=Math.floor(Math.random()*100000); run(); });
 
 let equityChart, ddChart;
 
@@ -475,15 +425,8 @@ async function run(){
       assetPrices=result.prices; benchPrices=result.prices; labels=result.labels;
       assetName='合成正2'; benchName='加權指數'; mode='synth';
       $('fetchStatus').textContent=`已取得 ${labels.length} 日：${labels[0]} ～ ${labels[labels.length-1]}`;
-    } else if(source==='csv'){
-      assetPrices=parseCSV($('csvData').value);
-      if(assetPrices.length<10){ alert('請至少貼上 10 個以上的收盤價'); return; }
-      benchPrices=assetPrices; labels=assetPrices.map((_,i)=>`第 ${i} 日`);
-      assetName='合成標的'; benchName='原始序列'; mode='synth';
     } else {
-      assetPrices=simIndex(+$('days').value, +$('drift').value, +$('vol').value, +$('seed').value);
-      benchPrices=assetPrices; labels=assetPrices.map((_,i)=>`第 ${i} 日`);
-      assetName='合成正2'; benchName='模擬指數'; mode='synth';
+      throw new Error('未知的資料來源');
     }
   } catch(error) {
     $('fetchStatus').textContent=`失敗：${error.message}`;
@@ -575,9 +518,12 @@ function baseOpts(){
 }
 
 // 內建資料不需連外，開啟頁面即可直接回測。
-if(!window.MARKET) $('dataSource').value='sim';
-updateSourceUI();
-run();
+if(!window.MARKET){
+  alert('找不到 market-data.js，請確認檔案與 index.html 放在同一資料夾。');
+} else {
+  updateSourceUI();
+  run();
+}
 </script>
 </body>
 </html>
