@@ -124,15 +124,18 @@
 
     <label>正2 每日槓桿倍數 <span class="range-val" id="levVal">2.0</span></label>
     <input type="range" id="lev" min="1" max="3" step="0.5" value="2" />
+    <div class="legend-note">模擬正2 的「每日」報酬倍數。真實正2 通常是 2；改成 1 就接近一般指數 ETF。</div>
 
     <label>正2 年化內扣費用 % <span class="range-val" id="feeVal">1.0</span></label>
     <input type="range" id="fee" min="0" max="3" step="0.1" value="1" />
+    <div class="legend-note">管理費、借券等成本粗估，會按日均攤扣掉。設 0 可看「零成本理想情況」。</div>
 
     <label>交易策略</label>
     <select id="strategy">
       <option value="bh">買進持有（Buy &amp; Hold）</option>
       <option value="ma">均線加減碼（站上滿倉，跌破保留指定比例）</option>
     </select>
+    <div class="legend-note">買進持有＝全程滿倉正2。均線加減碼＝依均線強弱調整倉位，較接近實務操作。</div>
 
     <div id="maInputs" style="display:none;">
       <div class="row">
@@ -146,7 +149,12 @@
         </div>
       </div>
       <div class="legend-note" style="margin-top:8px;">
-        站上均線＝100% 正2；跌破＝只留這個比例。<b>70</b>＝留七成、賣三成；<b>0</b>＝全出；<b>100</b>＝等同買進持有。
+        <b>均線天數</b>：用幾日均線判斷強弱。20＝約一個月，常用；數字越大越不敏感、進出越少。<br />
+        <b>跌破後保留 %</b>：指數收盤跌破均線時，正2 要留多少。<br />
+        ・<b>70（建議起點）</b>＝留七成、賣三成：報酬接近滿倉，回檔通常較小，較好接受<br />
+        ・0＝跌破全出（避險最強，但也最容易錯過反彈）<br />
+        ・30～50＝更保守，回檔更小但少賺較多<br />
+        ・100＝跌破也不減碼（幾乎等同買進持有）
       </div>
     </div>
 
@@ -183,7 +191,7 @@
           <p><b>最大回檔(MDD)</b>：從高點跌到低點的最大帳面虧損，衡量「抱得住嗎」。</p>
           <p><b>年化波動</b>：淨值起伏幅度。<b>Sharpe</b>：每承受一單位波動換到多少報酬（越高越好，此處無風險利率設 0）。</p>
           <p><b>差額</b>：正2 實際報酬 −（指數報酬×槓桿）。正值是趨勢盤的複利加成，負值是震盪與內扣造成的耗損。</p>
-          <p><b>均線加減碼</b>：站上均線＝100% 正2；跌破＝只保留你填的比例（其餘當現金）。例如填 70＝留七成、賣三成。這比「全出全進」更適合正2，可降低回檔又不必完全錯過反彈。</p>
+          <p><b>均線加減碼</b>：站上均線＝100% 正2；跌破＝只保留你填的比例（其餘當現金）。預設 <b>70</b>＝留七成、賣三成，是報酬與回檔之間較均衡、較好接受的參考值；填越小越保守，填 100 幾乎等同買進持有。</p>
         </div>
       </details>
     </div>
