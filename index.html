@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>正2 ETF 策略回測示範</title>
+<title>台股 ETF 策略回測（0050／00631L／加權）</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="twii-data.js"></script>
+<script src="market-data.js"></script>
 <style>
   :root {
     --bg: #0e1117;
@@ -73,8 +73,8 @@
 </head>
 <body>
 <header>
-  <h1>正2 ETF 策略回測示範 <span class="tag">教學／模擬用</span></h1>
-  <p>用台股加權指數真實資料（或模擬走勢）觀察「正2 每日2倍」的槓桿與震盪耗損，並比較幾種簡單策略。</p>
+  <h1>台股 ETF 策略回測 <span class="tag">教學／模擬用</span></h1>
+  <p>內建 2020 年起的加權指數、0050、00631L 真實收盤價；也可把加權指數合成「理論正2」來對照。</p>
 </header>
 
 <div class="wrap">
@@ -84,11 +84,14 @@
 
     <label>資料來源</label>
     <select id="dataSource">
-      <option value="local">台股加權指數（內建資料，開啟即用）</option>
-      <option value="twse">台股加權指數（即時向證交所抓最新）</option>
+      <option value="00631L">00631L 元大正2（真實股價，內建）</option>
+      <option value="0050">0050 元大台灣50（真實股價，內建）</option>
+      <option value="twii">加權指數 → 合成理論正2（內建）</option>
+      <option value="twse">加權指數（即時向證交所抓最新）→ 合成正2</option>
       <option value="sim">模擬指數（幾何布朗運動）</option>
-      <option value="csv">貼上自己的指數收盤價</option>
+      <option value="csv">貼上自己的收盤價</option>
     </select>
+    <div class="legend-note" id="sourceHint"></div>
 
     <div id="twseInputs">
       <label>回測期間</label>
@@ -96,7 +99,9 @@
         <option value="6">近 6 個月</option>
         <option value="12" selected>近 1 年</option>
         <option value="24">近 2 年</option>
-        <option value="36">全部（近 3 年）</option>
+        <option value="36">近 3 年</option>
+        <option value="60">近 5 年</option>
+        <option value="all">全部（自 2020）</option>
       </select>
       <div class="legend-note" id="fetchStatus"></div>
     </div>
@@ -116,26 +121,28 @@
     </div>
 
     <div id="csvInputs" style="display:none;">
-      <label>指數收盤價（每行一個數字，或逗號分隔）</label>
+      <label>收盤價（每行一個數字，或逗號分隔）</label>
       <textarea id="csvData" placeholder="17000&#10;17120&#10;16980&#10;..."></textarea>
     </div>
 
     <hr style="border-color:var(--border); margin:16px 0;" />
 
-    <label>正2 每日槓桿倍數 <span class="range-val" id="levVal">2.0</span></label>
-    <input type="range" id="lev" min="1" max="3" step="0.5" value="2" />
-    <div class="legend-note">模擬正2 的「每日」報酬倍數。真實正2 通常是 2；改成 1 就接近一般指數 ETF。</div>
+    <div id="synthParams">
+      <label>正2 每日槓桿倍數 <span class="range-val" id="levVal">2.0</span></label>
+      <input type="range" id="lev" min="1" max="3" step="0.5" value="2" />
+      <div class="legend-note">僅用於「合成理論正2」。真實 00631L／0050 已含實際槓桿與費用，不會再用這裡。</div>
 
-    <label>正2 年化內扣費用 % <span class="range-val" id="feeVal">1.0</span></label>
-    <input type="range" id="fee" min="0" max="3" step="0.1" value="1" />
-    <div class="legend-note">管理費、借券等成本粗估，會按日均攤扣掉。設 0 可看「零成本理想情況」。</div>
+      <label>正2 年化內扣費用 % <span class="range-val" id="feeVal">1.0</span></label>
+      <input type="range" id="fee" min="0" max="3" step="0.1" value="1" />
+      <div class="legend-note">僅用於合成模式的費用粗估。</div>
+    </div>
 
     <label>交易策略</label>
     <select id="strategy">
       <option value="bh">買進持有（Buy &amp; Hold）</option>
       <option value="ma">均線加減碼（站上滿倉，跌破保留指定比例）</option>
     </select>
-    <div class="legend-note">買進持有＝全程滿倉正2。均線加減碼＝依均線強弱調整倉位，較接近實務操作。</div>
+    <div class="legend-note">買進持有＝全程滿倉標的。均線加減碼＝依標的（或合成正2）相對均線強弱調整倉位。</div>
 
     <div id="maInputs" style="display:none;">
       <div class="row">
@@ -149,20 +156,18 @@
         </div>
       </div>
       <div class="legend-note" style="margin-top:8px;">
-        <b>均線天數</b>：用幾日均線判斷強弱。20＝約一個月，常用；數字越大越不敏感、進出越少。<br />
-        <b>跌破後保留 %</b>：指數收盤跌破均線時，正2 要留多少。<br />
-        ・<b>70（建議起點）</b>＝留七成、賣三成：報酬接近滿倉，回檔通常較小，較好接受<br />
-        ・0＝跌破全出（避險最強，但也最容易錯過反彈）<br />
-        ・30～50＝更保守，回檔更小但少賺較多<br />
-        ・100＝跌破也不減碼（幾乎等同買進持有）
+        <b>均線天數</b>：用幾日均線判斷強弱。20＝約一個月，常用。<br />
+        <b>跌破後保留 %</b>：標的收盤跌破均線時要留多少倉位。<br />
+        ・<b>70（建議起點）</b>＝留七成、賣三成<br />
+        ・0＝跌破全出　・30～50＝更保守　・100＝幾乎等同買進持有
       </div>
     </div>
 
-    <button id="run">下載資料並回測</button>
+    <button id="run">執行回測</button>
     <button id="reroll" class="secondary" style="display:none;">換一組模擬走勢</button>
 
     <div class="warn">
-      本工具為教學用途，非投資建議。正2 追蹤的是「每日」2倍，長抱結果與指數×2 會有明顯落差：趨勢盤加成、震盪盤耗損。過去績效不代表未來。
+      本工具為教學用途，非投資建議。真實 ETF 用證交所收盤價；「合成正2」才是用加權指數每日×槓桿粗估。過去績效不代表未來。
     </div>
   </div>
 
@@ -190,8 +195,9 @@
           <p><b>總報酬</b>：整段期間的累積漲跌。<b>年化(CAGR)</b>：換算成每年的複利報酬。</p>
           <p><b>最大回檔(MDD)</b>：從高點跌到低點的最大帳面虧損，衡量「抱得住嗎」。</p>
           <p><b>年化波動</b>：淨值起伏幅度。<b>Sharpe</b>：每承受一單位波動換到多少報酬（越高越好，此處無風險利率設 0）。</p>
-          <p><b>差額</b>：正2 實際報酬 −（指數報酬×槓桿）。正值是趨勢盤的複利加成，負值是震盪與內扣造成的耗損。</p>
-          <p><b>均線加減碼</b>：站上均線＝100% 正2；跌破＝只保留你填的比例（其餘當現金）。預設 <b>70</b>＝留七成、賣三成，是報酬與回檔之間較均衡、較好接受的參考值；填越小越保守，填 100 幾乎等同買進持有。</p>
+          <p><b>差額</b>：僅「合成正2」模式會顯示理論複利加成／震盪耗損。</p>
+          <p><b>真實股價 vs 合成</b>：選 0050／00631L 是證交所收盤價；選「加權→合成正2」才是指數日報酬×槓桿的理論值。</p>
+          <p><b>均線加減碼</b>：站上均線＝滿倉；跌破＝保留你填的比例。預設 70＝留七成、賣三成。</p>
         </div>
       </details>
     </div>
@@ -251,15 +257,57 @@ async function fetchTWSE(monthCount){
   return {prices:unique.map(r=>r.close), labels:unique.map(r=>r.date)};
 }
 
-// 讀取隨頁面附帶的 twii-data.js（window.TWII），取最近 monthCount 個月。
-function loadLocal(monthCount){
-  if(!window.TWII || !Array.isArray(window.TWII.data)) throw new Error('找不到 twii-data.js');
-  const cutoff = new Date(window.TWII.end);
-  cutoff.setMonth(cutoff.getMonth() - monthCount);
-  const cutoffStr = cutoff.toISOString().slice(0,10);
-  const rows = window.TWII.data.filter(([date]) => date > cutoffStr);
+// 讀取內建 MARKET 資料（TWII / T0050 / T00631L）
+function loadBuiltIn(key, monthCount){
+  const M = window.MARKET && window.MARKET[key];
+  if(!M || !Array.isArray(M.data)) throw new Error(`找不到內建資料 ${key}`);
+  let rows = M.data;
+  if(monthCount !== 'all' && monthCount > 0){
+    const cutoff = new Date(M.end);
+    cutoff.setMonth(cutoff.getMonth() - Number(monthCount));
+    const cutoffStr = cutoff.toISOString().slice(0,10);
+    rows = rows.filter(([date]) => date > cutoffStr);
+  }
   if(rows.length<10) throw new Error('期間內資料不足');
-  return {prices:rows.map(r=>r[1]), labels:rows.map(r=>r[0])};
+  return {prices:rows.map(r=>r[1]), labels:rows.map(r=>r[0]), meta:M};
+}
+
+// 依共同交易日對齊兩組 [[date, close], ...]
+function alignByDate(primaryRows, secondaryRows){
+  const map = new Map(secondaryRows);
+  const labels=[], a=[], b=[];
+  for(const [d,p] of primaryRows){
+    if(map.has(d)){ labels.push(d); a.push(p); b.push(map.get(d)); }
+  }
+  return {labels, a, b};
+}
+
+// 排除分割／合併造成的假跳空：ETF 單日大漲跌但對照指數幾乎不動時，該日報酬視為 0。
+function stripCorpActions(etfPrices, refPrices){
+  const out=[etfPrices[0]];
+  let level=etfPrices[0];
+  let fixes=0;
+  for(let i=1;i<etfPrices.length;i++){
+    const etfRet=etfPrices[i]/etfPrices[i-1]-1;
+    const refRet=refPrices[i]/refPrices[i-1]-1;
+    let use=etfRet;
+    if(Math.abs(etfRet)>0.20 && Math.abs(refRet)<0.08){ use=0; fixes++; }
+    level=level*(1+use);
+    out.push(level);
+  }
+  return {prices:out, fixes};
+}
+
+function sliceRows(key, monthCount){
+  const M = window.MARKET[key];
+  let rows = M.data;
+  if(monthCount !== 'all' && monthCount > 0){
+    const cutoff = new Date(M.end);
+    cutoff.setMonth(cutoff.getMonth() - Number(monthCount));
+    const cutoffStr = cutoff.toISOString().slice(0,10);
+    rows = rows.filter(([date]) => date > cutoffStr);
+  }
+  return rows;
 }
 
 // 由指數日報酬合成「正2」淨值：每日 = 槓桿*指數日報酬 - 每日內扣
@@ -329,17 +377,36 @@ const bind=(id,valId,fmt=v=>v)=>{ const el=$(id); const out=$(valId); const upd=
 bind('days','daysVal'); bind('drift','driftVal'); bind('vol','volVal');
 bind('lev','levVal',v=>Number(v).toFixed(1)); bind('fee','feeVal',v=>Number(v).toFixed(1));
 
-$('dataSource').addEventListener('change',e=>{
-  const source=e.target.value;
-  $('twseInputs').style.display=(source==='local'||source==='twse')?'block':'none';
+const SOURCE_HINT = {
+  '00631L': '使用證交所 00631L 真實收盤價（含實際槓桿、費用、折溢價）。對照線為同期間 0050。',
+  '0050': '使用證交所 0050 真實收盤價。對照線為同期間加權指數。',
+  'twii': '用加權指數日報酬合成「理論正2」，不是 00631L 真實股價。可調槓桿與內扣費用。',
+  'twse': '即時下載加權指數後合成理論正2（較慢，可能被限流）。',
+  'sim': '亂數模擬走勢，用來感受震盪耗損，不是真實市場。',
+  'csv': '貼上你自己的收盤價序列後回測。',
+};
+
+function updateSourceUI(){
+  const source=$('dataSource').value;
+  const builtin = source==='00631L'||source==='0050'||source==='twii';
+  $('twseInputs').style.display=(builtin||source==='twse')?'block':'none';
   $('csvInputs').style.display=source==='csv'?'block':'none';
   $('simInputs').style.display=source==='sim'?'block':'none';
   $('reroll').style.display=source==='sim'?'block':'none';
+  $('synthParams').style.display=(source==='twii'||source==='twse'||source==='sim'||source==='csv')?'block':'none';
   $('run').textContent=source==='twse'?'下載資料並回測':'執行回測';
-  $('fetchStatus').textContent=source==='local'&&window.TWII
-    ? `內建資料：${window.TWII.start} ～ ${window.TWII.end}（更新於 ${window.TWII.updated}）`
-    : '';
-});
+  $('sourceHint').textContent=SOURCE_HINT[source]||'';
+  if(builtin && window.MARKET){
+    const key = source==='twii'?'TWII':(source==='0050'?'T0050':'T00631L');
+    const S = window.MARKET[key];
+    $('fetchStatus').textContent = S
+      ? `內建 ${S.name}：${S.start} ～ ${S.end}（更新於 ${window.MARKET.updated}）`
+      : '內建資料尚未載入';
+  } else {
+    $('fetchStatus').textContent='';
+  }
+}
+$('dataSource').addEventListener('change', updateSourceUI);
 $('strategy').addEventListener('change',e=>{
   $('maInputs').style.display=e.target.value==='ma'?'block':'none';
 });
@@ -350,112 +417,134 @@ let equityChart, ddChart;
 
 function fmtPct(x){ return (x*100).toFixed(1)+'%'; }
 function cls(x){ return x>=0?'pos':'neg'; }
+function toNav(prices){ return prices.map(p=>p/prices[0]*100); }
 
 async function run(){
-  // 取得指數序列
-  let index, labels;
+  let assetPrices, benchPrices, labels;
+  let assetName='標的', benchName='對照';
+  let mode='real'; // real | synth
   const source=$('dataSource').value;
+  const period=$('twseMonths').value;
   const runButton=$('run');
-  if(source==='local'){
-    try {
-      const result=loadLocal(+$('twseMonths').value);
-      index=result.prices;
+
+  try {
+    if(source==='00631L'){
+      if(!window.MARKET) throw new Error('找不到 market-data.js');
+      const aligned = alignByDate(sliceRows('T00631L', period), sliceRows('T0050', period));
+      if(aligned.labels.length<10) throw new Error('期間內可對齊資料不足');
+      const adj=stripCorpActions(aligned.a, aligned.b);
+      assetPrices=adj.prices; benchPrices=aligned.b; labels=aligned.labels;
+      assetName='00631L'; benchName='0050';
+      mode='real';
+      $('fetchStatus').textContent=`真實股價 ${labels.length} 日：${labels[0]} ～ ${labels[labels.length-1]}`+(adj.fixes?`（已排除 ${adj.fixes} 次分割跳空）`:'');
+    } else if(source==='0050'){
+      if(!window.MARKET) throw new Error('找不到 market-data.js');
+      const aligned = alignByDate(sliceRows('T0050', period), sliceRows('TWII', period));
+      if(aligned.labels.length<10) throw new Error('期間內可對齊資料不足');
+      const adj=stripCorpActions(aligned.a, aligned.b);
+      assetPrices=adj.prices; benchPrices=aligned.b; labels=aligned.labels;
+      assetName='0050'; benchName='加權指數';
+      mode='real';
+      $('fetchStatus').textContent=`真實股價 ${labels.length} 日：${labels[0]} ～ ${labels[labels.length-1]}`+(adj.fixes?`（已排除 ${adj.fixes} 次分割跳空）`:'');
+    } else if(source==='twii'){
+      const result=loadBuiltIn('TWII', period);
+      assetPrices=result.prices; // index used to synthesize
+      benchPrices=result.prices;
       labels=result.labels;
-      $('fetchStatus').textContent=`內建資料 ${index.length} 個交易日：${labels[0]} ～ ${labels[labels.length-1]}`;
-    } catch(error) {
-      $('fetchStatus').textContent=`讀取失敗：${error.message}`;
-      alert('內建資料讀取失敗，請改用「即時向證交所抓最新」或自行貼上收盤價。');
-      return;
+      assetName='合成正2'; benchName='加權指數';
+      mode='synth';
+      $('fetchStatus').textContent=`加權指數 ${labels.length} 日：${labels[0]} ～ ${labels[labels.length-1]}（合成正2）`;
+    } else if(source==='twse'){
+      runButton.disabled=true; runButton.textContent='資料下載中…';
+      const result=await fetchTWSE(period==='all'?80: +period);
+      assetPrices=result.prices; benchPrices=result.prices; labels=result.labels;
+      assetName='合成正2'; benchName='加權指數'; mode='synth';
+      $('fetchStatus').textContent=`已取得 ${labels.length} 日：${labels[0]} ～ ${labels[labels.length-1]}`;
+    } else if(source==='csv'){
+      assetPrices=parseCSV($('csvData').value);
+      if(assetPrices.length<10){ alert('請至少貼上 10 個以上的收盤價'); return; }
+      benchPrices=assetPrices; labels=assetPrices.map((_,i)=>`第 ${i} 日`);
+      assetName='合成標的'; benchName='原始序列'; mode='synth';
+    } else {
+      assetPrices=simIndex(+$('days').value, +$('drift').value, +$('vol').value, +$('seed').value);
+      benchPrices=assetPrices; labels=assetPrices.map((_,i)=>`第 ${i} 日`);
+      assetName='合成正2'; benchName='模擬指數'; mode='synth';
     }
-  } else if(source==='twse'){
-    runButton.disabled=true;
-    runButton.textContent='資料下載中…';
-    try {
-      const result=await fetchTWSE(+$('twseMonths').value);
-      index=result.prices;
-      labels=result.labels;
-      $('fetchStatus').textContent=`已取得 ${index.length} 個交易日：${labels[0]} ～ ${labels[labels.length-1]}`;
-    } catch(error) {
-      $('fetchStatus').textContent=`下載失敗：${error.message}`;
-      alert('無法取得證交所資料，請稍後再試，或改用「貼上自己的指數收盤價」。');
-      return;
-    } finally {
-      runButton.disabled=false;
-      runButton.textContent='下載資料並回測';
-    }
-  } else if(source==='csv'){
-    index=parseCSV($('csvData').value);
-    if(index.length<10){ alert('請至少貼上 10 個以上的收盤價'); return; }
-    labels=index.map((_,i)=>`第 ${i} 日`);
-  } else {
-    index=simIndex(+$('days').value, +$('drift').value, +$('vol').value, +$('seed').value);
-    labels=index.map((_,i)=>`第 ${i} 日`);
+  } catch(error) {
+    $('fetchStatus').textContent=`失敗：${error.message}`;
+    alert(error.message);
+    return;
+  } finally {
+    runButton.disabled=false;
+    runButton.textContent=source==='twse'?'下載資料並回測':'執行回測';
   }
 
-  const lev=+$('lev').value, fee=+$('fee').value;
+  const lev = mode==='synth' ? +$('lev').value : 1;
+  const fee = mode==='synth' ? +$('fee').value : 0;
   const strat=$('strategy').value;
   const maLen=+$('maLen').value, keepPct=+$('keepPct').value;
 
-  // 三條淨值：指數(1x)、正2買進持有、正2策略
-  const idxNav = index.map(p=>p/index[0]*100);
-  const lev2BH = buildLeveraged(index, lev, fee);
-  const stratRes = applyStrategy(index, lev, fee, strat, maLen, keepPct);
-  const lev2Strat = stratRes.nv;
+  const benchNav = toNav(benchPrices);
+  // real mode: assetPrices 就是 ETF；synth mode: 用指數合成槓桿淨值
+  const assetBH = mode==='real' ? toNav(assetPrices) : buildLeveraged(assetPrices, lev, fee);
+  const stratSrc = mode==='real' ? assetPrices : assetPrices; // 訊號與報酬來源
+  const stratRes = applyStrategy(stratSrc, lev, fee, strat, maLen, keepPct);
+  // real 模式 applyStrategy 用 lev=1 fee=0，報酬=價格日報酬；但起始是 100 從策略算出，等於以日報酬複利，與 toNav 一致
+  const assetStrat = stratRes.nv;
   const avgExp = stratRes.exposureHist.reduce((a,b)=>a+b,0) / Math.max(1, stratRes.exposureHist.length-1);
 
-  const sIdx=stats(idxNav), sBH=stats(lev2BH), sSt=stats(lev2Strat);
-
-  // 每日重設的複利效果：正2買進持有 vs 單純把指數報酬乘上槓桿
-  const idealLev = (sIdx.totalRet)*lev;
-  const decay = sBH.totalRet - idealLev;
-
-  // 統計卡
+  const sBench=stats(benchNav), sBH=stats(assetBH), sSt=stats(assetStrat);
   const active = strat==='bh' ? sBH : sSt;
+
   $('stats').innerHTML = `
-    <div class="stat"><div class="k">正2 總報酬（${strat==='bh'?'買進持有':'策略'}）</div><div class="v ${cls(active.totalRet)}">${fmtPct(active.totalRet)}</div></div>
+    <div class="stat"><div class="k">${assetName} 總報酬（${strat==='bh'?'買進持有':'策略'}）</div><div class="v ${cls(active.totalRet)}">${fmtPct(active.totalRet)}</div></div>
     <div class="stat"><div class="k">最大回檔 MDD</div><div class="v neg">${active.mdd.toFixed(1)}%</div></div>
     <div class="stat"><div class="k">${strat==='bh'?'Sharpe':'平均倉位'}</div><div class="v">${strat==='bh'?active.sharpe.toFixed(2):(avgExp*100).toFixed(0)+'%'}</div></div>
   `;
 
-  // 表格
   $('resultTable').innerHTML = `
-    <thead><tr><th>項目</th><th>指數 (1x)</th><th>正2 買進持有</th><th>正2 ${strat==='bh'?'（同左）':'策略'}</th></tr></thead>
+    <thead><tr><th>項目</th><th>${benchName}</th><th>${assetName} 買進持有</th><th>${assetName} ${strat==='bh'?'（同左）':'策略'}</th></tr></thead>
     <tbody>
-      <tr><td>總報酬</td><td class="${cls(sIdx.totalRet)}">${fmtPct(sIdx.totalRet)}</td><td class="${cls(sBH.totalRet)}">${fmtPct(sBH.totalRet)}</td><td class="${cls(sSt.totalRet)}">${fmtPct(sSt.totalRet)}</td></tr>
-      <tr><td>年化 (CAGR)</td><td class="${cls(sIdx.cagr)}">${fmtPct(sIdx.cagr)}</td><td class="${cls(sBH.cagr)}">${fmtPct(sBH.cagr)}</td><td class="${cls(sSt.cagr)}">${fmtPct(sSt.cagr)}</td></tr>
-      <tr><td>最大回檔 (MDD)</td><td class="neg">${sIdx.mdd.toFixed(1)}%</td><td class="neg">${sBH.mdd.toFixed(1)}%</td><td class="neg">${sSt.mdd.toFixed(1)}%</td></tr>
-      <tr><td>年化波動</td><td>${fmtPct(sIdx.annVol)}</td><td>${fmtPct(sBH.annVol)}</td><td>${fmtPct(sSt.annVol)}</td></tr>
-      <tr><td>Sharpe</td><td>${sIdx.sharpe.toFixed(2)}</td><td>${sBH.sharpe.toFixed(2)}</td><td>${sSt.sharpe.toFixed(2)}</td></tr>
+      <tr><td>總報酬</td><td class="${cls(sBench.totalRet)}">${fmtPct(sBench.totalRet)}</td><td class="${cls(sBH.totalRet)}">${fmtPct(sBH.totalRet)}</td><td class="${cls(sSt.totalRet)}">${fmtPct(sSt.totalRet)}</td></tr>
+      <tr><td>年化 (CAGR)</td><td class="${cls(sBench.cagr)}">${fmtPct(sBench.cagr)}</td><td class="${cls(sBH.cagr)}">${fmtPct(sBH.cagr)}</td><td class="${cls(sSt.cagr)}">${fmtPct(sSt.cagr)}</td></tr>
+      <tr><td>最大回檔 (MDD)</td><td class="neg">${sBench.mdd.toFixed(1)}%</td><td class="neg">${sBH.mdd.toFixed(1)}%</td><td class="neg">${sSt.mdd.toFixed(1)}%</td></tr>
+      <tr><td>年化波動</td><td>${fmtPct(sBench.annVol)}</td><td>${fmtPct(sBH.annVol)}</td><td>${fmtPct(sSt.annVol)}</td></tr>
+      <tr><td>Sharpe</td><td>${sBench.sharpe.toFixed(2)}</td><td>${sBH.sharpe.toFixed(2)}</td><td>${sSt.sharpe.toFixed(2)}</td></tr>
     </tbody>`;
 
-  let note = `指數總報酬 <b>${fmtPct(sIdx.totalRet)}</b> × ${lev} 倍 = 單純相乘 <b>${fmtPct(idealLev)}</b>；正2 實際買進持有 <b>${fmtPct(sBH.totalRet)}</b>，`
-    + `差額 <b class="${cls(decay)}">${decay>=0?'+':''}${fmtPct(decay)}</b>（${decay>=0?'複利加成':'震盪耗損'}）。`;
-  if(strat==='ma'){
-    note += ` 策略設定：站上 ${maLen} 日線滿倉，跌破保留 <b>${keepPct}%</b>（平均倉位 ${(avgExp*100).toFixed(0)}%）。`;
+  let note = '';
+  if(mode==='synth'){
+    const idealLev = sBench.totalRet * lev;
+    const decay = sBH.totalRet - idealLev;
+    note = `${benchName}總報酬 <b>${fmtPct(sBench.totalRet)}</b> × ${lev} 倍 = 單純相乘 <b>${fmtPct(idealLev)}</b>；合成正2 <b>${fmtPct(sBH.totalRet)}</b>，`
+      + `差額 <b class="${cls(decay)}">${decay>=0?'+':''}${fmtPct(decay)}</b>（${decay>=0?'複利加成':'震盪耗損'}）。`;
   } else {
-    note += ` 單邊趨勢盤，每日重設會讓正2 <b>贏過</b>指數×${lev}；反覆震盪盤則會<b>落後</b>。`;
+    note = `這是 <b>${assetName}</b> 真實收盤價回測（非合成）。對照：${benchName} <b>${fmtPct(sBench.totalRet)}</b>；${assetName} 買進持有 <b>${fmtPct(sBH.totalRet)}</b>。`;
+  }
+  if(strat==='ma'){
+    note += ` 策略：站上 ${maLen} 日線滿倉，跌破保留 <b>${keepPct}%</b>（平均倉位 ${(avgExp*100).toFixed(0)}%）。`;
   }
   $('decayNote').innerHTML = note;
 
-  drawEquity(labels, idxNav, lev2BH, lev2Strat, strat);
-  drawDD(labels, sIdx.dd, sBH.dd, sSt.dd, strat);
+  drawEquity(labels, benchNav, assetBH, assetStrat, strat, benchName, assetName);
+  drawDD(labels, sBench.dd, sBH.dd, sSt.dd, strat, benchName, assetName);
 }
 
-function drawEquity(labels, idx, bh, st, strat){
+function drawEquity(labels, bench, bh, st, strat, benchName, assetName){
   const ds=[
-    {label:'指數 (1x)', data:idx, borderColor:'#8b98a9', backgroundColor:'transparent', borderWidth:1.5, pointRadius:0, tension:.1},
-    {label:'正2 買進持有', data:bh, borderColor:'#4c9aff', backgroundColor:'transparent', borderWidth:2, pointRadius:0, tension:.1},
+    {label:benchName, data:bench, borderColor:'#8b98a9', backgroundColor:'transparent', borderWidth:1.5, pointRadius:0, tension:.1},
+    {label:assetName+' 買進持有', data:bh, borderColor:'#4c9aff', backgroundColor:'transparent', borderWidth:2, pointRadius:0, tension:.1},
   ];
-  if(strat!=='bh') ds.push({label:'正2 策略', data:st, borderColor:'#f0b90b', backgroundColor:'transparent', borderWidth:2, pointRadius:0, tension:.1});
+  if(strat!=='bh') ds.push({label:assetName+' 策略', data:st, borderColor:'#f0b90b', backgroundColor:'transparent', borderWidth:2, pointRadius:0, tension:.1});
   if(equityChart) equityChart.destroy();
   equityChart=new Chart($('equityChart'),{type:'line',data:{labels,datasets:ds},options:baseOpts()});
 }
-function drawDD(labels, idx, bh, st, strat){
+function drawDD(labels, bench, bh, st, strat, benchName, assetName){
   const ds=[
-    {label:'指數 (1x)', data:idx, borderColor:'#8b98a9', backgroundColor:'#8b98a920', borderWidth:1, pointRadius:0, fill:true, tension:.1},
-    {label:'正2 買進持有', data:bh, borderColor:'#4c9aff', backgroundColor:'#4c9aff20', borderWidth:1, pointRadius:0, fill:true, tension:.1},
+    {label:benchName, data:bench, borderColor:'#8b98a9', backgroundColor:'#8b98a920', borderWidth:1, pointRadius:0, fill:true, tension:.1},
+    {label:assetName+' 買進持有', data:bh, borderColor:'#4c9aff', backgroundColor:'#4c9aff20', borderWidth:1, pointRadius:0, fill:true, tension:.1},
   ];
-  if(strat!=='bh') ds.push({label:'正2 策略', data:st, borderColor:'#f0b90b', backgroundColor:'#f0b90b20', borderWidth:1, pointRadius:0, fill:true, tension:.1});
+  if(strat!=='bh') ds.push({label:assetName+' 策略', data:st, borderColor:'#f0b90b', backgroundColor:'#f0b90b20', borderWidth:1, pointRadius:0, fill:true, tension:.1});
   if(ddChart) ddChart.destroy();
   ddChart=new Chart($('ddChart'),{type:'line',data:{labels,datasets:ds},options:baseOpts()});
 }
@@ -471,8 +560,8 @@ function baseOpts(){
 }
 
 // 內建資料不需連外，開啟頁面即可直接回測。
-if(!window.TWII) $('dataSource').value='sim';
-$('dataSource').dispatchEvent(new Event('change'));
+if(!window.MARKET) $('dataSource').value='sim';
+updateSourceUI();
 run();
 </script>
 </body>
