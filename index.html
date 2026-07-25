@@ -298,6 +298,19 @@ function stripCorpActions(etfPrices, refPrices){
   return {prices:out, fixes};
 }
 
+// 對齊後做分割調整，回傳仍帶日期的列 [[date, adjPrice], ...]
+function adjustRows(etfRows, refRows){
+  const aligned = alignByDate(etfRows, refRows);
+  if(aligned.labels.length<10) throw new Error('期間內可對齊資料不足');
+  const adj = stripCorpActions(aligned.a, aligned.b);
+  return {
+    labels: aligned.labels,
+    etf: aligned.labels.map((d,i)=>[d, adj.prices[i]]),
+    ref: aligned.labels.map((d,i)=>[d, aligned.b[i]]),
+    fixes: adj.fixes,
+  };
+}
+
 function sliceRows(key, monthCount){
   const M = window.MARKET[key];
   let rows = M.data;
@@ -430,22 +443,24 @@ async function run(){
   try {
     if(source==='00631L'){
       if(!window.MARKET) throw new Error('找不到 market-data.js');
-      const aligned = alignByDate(sliceRows('T00631L', period), sliceRows('T0050', period));
-      if(aligned.labels.length<10) throw new Error('期間內可對齊資料不足');
-      const adj=stripCorpActions(aligned.a, aligned.b);
-      assetPrices=adj.prices; benchPrices=aligned.b; labels=aligned.labels;
+      // 先校正 0050（對加權），再校正 00631L（對校正後的 0050），兩邊對照才公平
+      const adj50 = adjustRows(sliceRows('T0050', period), sliceRows('TWII', period));
+      const adj31 = adjustRows(sliceRows('T00631L', period), adj50.etf);
+      const aligned = alignByDate(adj31.etf, adj50.etf);
+      assetPrices=aligned.a; benchPrices=aligned.b; labels=aligned.labels;
       assetName='00631L'; benchName='0050';
       mode='real';
-      $('fetchStatus').textContent=`真實股價 ${labels.length} 日：${labels[0]} ～ ${labels[labels.length-1]}`+(adj.fixes?`（已排除 ${adj.fixes} 次分割跳空）`:'');
+      const fixes = adj50.fixes + adj31.fixes;
+      $('fetchStatus').textContent=`真實股價 ${labels.length} 日：${labels[0]} ～ ${labels[labels.length-1]}`+(fixes?`（已排除 ${fixes} 次分割跳空）`:'');
     } else if(source==='0050'){
       if(!window.MARKET) throw new Error('找不到 market-data.js');
-      const aligned = alignByDate(sliceRows('T0050', period), sliceRows('TWII', period));
-      if(aligned.labels.length<10) throw new Error('期間內可對齊資料不足');
-      const adj=stripCorpActions(aligned.a, aligned.b);
-      assetPrices=adj.prices; benchPrices=aligned.b; labels=aligned.labels;
+      const adj50 = adjustRows(sliceRows('T0050', period), sliceRows('TWII', period));
+      assetPrices=adj50.etf.map(r=>r[1]);
+      benchPrices=adj50.ref.map(r=>r[1]);
+      labels=adj50.labels;
       assetName='0050'; benchName='加權指數';
       mode='real';
-      $('fetchStatus').textContent=`真實股價 ${labels.length} 日：${labels[0]} ～ ${labels[labels.length-1]}`+(adj.fixes?`（已排除 ${adj.fixes} 次分割跳空）`:'');
+      $('fetchStatus').textContent=`真實股價 ${labels.length} 日：${labels[0]} ～ ${labels[labels.length-1]}`+(adj50.fixes?`（已排除 ${adj50.fixes} 次分割跳空）`:'');
     } else if(source==='twii'){
       const result=loadBuiltIn('TWII', period);
       assetPrices=result.prices; // index used to synthesize
