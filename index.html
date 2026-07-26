@@ -124,6 +124,15 @@
     <div class="legend-note">買進持有＝全程滿倉標的。均線加減碼＝依標的（或合成正2）相對均線強弱調整倉位。</div>
 
     <div id="maInputs" style="display:none;">
+      <label>均線判斷依據</label>
+      <select id="maSignal">
+        <option value="twii" selected>加權指數（建議）</option>
+        <option value="asset">標的本身（00631L／0050／合成正2）</option>
+        <option value="0050">0050</option>
+      </select>
+      <div class="legend-note" style="margin-bottom:8px;">
+        用誰的收盤價算均線、判斷站上／跌破。報酬仍來自你選的標的。<b>加權指數</b>較不受單一 ETF 噪音影響。
+      </div>
       <div class="row">
         <div>
           <label>均線天數</label>
@@ -136,7 +145,7 @@
       </div>
       <div class="legend-note" style="margin-top:8px;">
         <b>均線天數</b>：用幾日均線判斷強弱。20＝約一個月，常用。<br />
-        <b>跌破後保留 %</b>：標的收盤跌破均線時要留多少倉位。<br />
+        <b>跌破後保留 %</b>：訊號跌破均線時，標的要留多少倉位。<br />
         ・<b>70（建議起點）</b>＝留七成、賣三成<br />
         ・0＝跌破全出　・30～50＝更保守　・100＝幾乎等同買進持有
       </div>
@@ -175,7 +184,7 @@
           <p><b>年化波動</b>：淨值起伏幅度。<b>Sharpe</b>：每承受一單位波動換到多少報酬（越高越好，此處無風險利率設 0）。</p>
           <p><b>差額</b>：僅「合成正2」模式會顯示理論複利加成／震盪耗損。</p>
           <p><b>真實股價 vs 合成</b>：選 0050／00631L 是證交所收盤價；選「加權→合成正2」才是指數日報酬×槓桿的理論值。</p>
-          <p><b>均線加減碼</b>：站上均線＝滿倉；跌破＝保留你填的比例。預設 70＝留七成、賣三成。</p>
+          <p><b>均線加減碼</b>：可用加權指數／標的本身／0050 判斷均線；站上＝滿倉，跌破＝保留你填的比例。預設依加權指數、保留 70%。</p>
         </div>
       </details>
     </div>
@@ -299,27 +308,40 @@ function sma(arr, i, len){
   return s/len;
 }
 
-// 均線加減碼：站上均線 = 滿倉正2；跌破 = 保留 keepPct% 倉位（其餘當現金、報酬為 0）。
+// 均線加減碼：報酬用 prices；訊號用 signalPrices（可為加權／0050／標的本身）。
 // 訊號一律用「前一日收盤 vs 均線」，避免未來函數。
-function applyStrategy(index, lev, feeAnnualPct, strat, maLen, keepPct){
+function applyStrategy(prices, lev, feeAnnualPct, strat, maLen, keepPct, signalPrices){
+  const signal = signalPrices || prices;
   const dailyFee = (feeAnnualPct/100)/252;
   const keep = Math.max(0, Math.min(100, keepPct)) / 100;
   const nv=[100]; const exposureHist=[0];
-  for(let i=1;i<index.length;i++){
-    const r = index[i]/index[i-1]-1;
+  for(let i=1;i<prices.length;i++){
+    const r = prices[i]/prices[i-1]-1;
     let exposure = 1; // buy & hold: always full
     if(strat==='ma'){
-      const ma = sma(index, i-1, maLen);
-      if(ma===null) exposure = 0;           // 均線尚未成形：空手
-      else if(index[i-1] > ma) exposure = 1; // 站上：滿倉
-      else exposure = keep;                  // 跌破：保留指定比例
+      const ma = sma(signal, i-1, maLen);
+      if(ma===null) exposure = 0;              // 均線尚未成形：空手
+      else if(signal[i-1] > ma) exposure = 1;  // 站上：滿倉
+      else exposure = keep;                    // 跌破：保留指定比例
     }
-    // 現金部位報酬 0；正2 部位吃槓桿日報酬與內扣
     const cur = nv[nv.length-1] * (1 + exposure * (lev * r - dailyFee));
     nv.push(Math.max(0, cur));
     exposureHist.push(exposure);
   }
   return {nv, exposureHist};
+}
+
+// 把訊號序列對齊到 labels；缺日則三條一起丟掉，保持同一天。
+function attachSignal(labels, assetPrices, benchPrices, signalRows){
+  const map = new Map(signalRows);
+  const L=[], A=[], B=[], S=[];
+  for(let i=0;i<labels.length;i++){
+    const s = map.get(labels[i]);
+    if(s==null) continue;
+    L.push(labels[i]); A.push(assetPrices[i]); B.push(benchPrices[i]); S.push(s);
+  }
+  if(L.length<10) throw new Error('均線訊號與標的可對齊的交易日不足');
+  return {labels:L, assetPrices:A, benchPrices:B, signalPrices:S};
 }
 
 // ---------- 績效指標 ----------
@@ -360,6 +382,12 @@ function updateSourceUI(){
   $('synthParams').style.display=(source==='twii'||source==='twse')?'block':'none';
   $('run').textContent=source==='twse'?'下載資料並回測':'執行回測';
   $('sourceHint').textContent=SOURCE_HINT[source]||'';
+  // 0050 當均線依據：合成模式無意義；選 0050 標的時等同「標的本身」
+  const opt0050 = [...$('maSignal').options].find(o=>o.value==='0050');
+  if(opt0050){
+    opt0050.disabled = source!=='00631L';
+    if(opt0050.disabled && $('maSignal').value==='0050') $('maSignal').value='twii';
+  }
   if(builtin && window.MARKET){
     const key = source==='twii'?'TWII':(source==='0050'?'T0050':'T00631L');
     const S = window.MARKET[key];
@@ -386,6 +414,7 @@ async function run(){
   let assetPrices, benchPrices, labels;
   let assetName='標的', benchName='對照';
   let mode='real'; // real | synth
+  let adj50Rows=null; // 校正後 0050，供均線訊號使用
   const source=$('dataSource').value;
   const period=$('twseMonths').value;
   const runButton=$('run');
@@ -398,6 +427,7 @@ async function run(){
       const adj31 = adjustRows(sliceRows('T00631L', period), adj50.etf);
       const aligned = alignByDate(adj31.etf, adj50.etf);
       assetPrices=aligned.a; benchPrices=aligned.b; labels=aligned.labels;
+      adj50Rows=adj50.etf;
       assetName='00631L'; benchName='0050';
       mode='real';
       const fixes = adj50.fixes + adj31.fixes;
@@ -408,6 +438,7 @@ async function run(){
       assetPrices=adj50.etf.map(r=>r[1]);
       benchPrices=adj50.ref.map(r=>r[1]);
       labels=adj50.labels;
+      adj50Rows=adj50.etf;
       assetName='0050'; benchName='加權指數';
       mode='real';
       $('fetchStatus').textContent=`真實股價 ${labels.length} 日：${labels[0]} ～ ${labels[labels.length-1]}`+(adj50.fixes?`（已排除 ${adj50.fixes} 次分割跳空）`:'');
@@ -441,13 +472,39 @@ async function run(){
   const fee = mode==='synth' ? +$('fee').value : 0;
   const strat=$('strategy').value;
   const maLen=+$('maLen').value, keepPct=+$('keepPct').value;
+  const maSignal=$('maSignal').value;
+
+  // 決定均線訊號序列（可與持倉標的不同）
+  let signalPrices = assetPrices;
+  let signalName = '標的本身';
+  if(strat==='ma'){
+    try {
+      if(maSignal==='twii'){
+        signalName='加權指數';
+        if(mode==='synth'){
+          signalPrices = assetPrices; // 合成模式本來就是加權
+        } else {
+          const packed = attachSignal(labels, assetPrices, benchPrices, sliceRows('TWII', period));
+          labels=packed.labels; assetPrices=packed.assetPrices; benchPrices=packed.benchPrices; signalPrices=packed.signalPrices;
+        }
+      } else if(maSignal==='0050'){
+        if(source!=='00631L' || !adj50Rows) throw new Error('僅在回測 00631L 時可用 0050 當均線依據');
+        signalName='0050';
+        const packed = attachSignal(labels, assetPrices, benchPrices, adj50Rows);
+        labels=packed.labels; assetPrices=packed.assetPrices; benchPrices=packed.benchPrices; signalPrices=packed.signalPrices;
+      } else {
+        signalName='標的本身';
+        signalPrices = assetPrices;
+      }
+    } catch(error) {
+      alert(error.message);
+      return;
+    }
+  }
 
   const benchNav = toNav(benchPrices);
-  // real mode: assetPrices 就是 ETF；synth mode: 用指數合成槓桿淨值
   const assetBH = mode==='real' ? toNav(assetPrices) : buildLeveraged(assetPrices, lev, fee);
-  const stratSrc = mode==='real' ? assetPrices : assetPrices; // 訊號與報酬來源
-  const stratRes = applyStrategy(stratSrc, lev, fee, strat, maLen, keepPct);
-  // real 模式 applyStrategy 用 lev=1 fee=0，報酬=價格日報酬；但起始是 100 從策略算出，等於以日報酬複利，與 toNav 一致
+  const stratRes = applyStrategy(assetPrices, lev, fee, strat, maLen, keepPct, signalPrices);
   const assetStrat = stratRes.nv;
   const avgExp = stratRes.exposureHist.reduce((a,b)=>a+b,0) / Math.max(1, stratRes.exposureHist.length-1);
 
@@ -480,7 +537,7 @@ async function run(){
     note = `這是 <b>${assetName}</b> 真實收盤價回測（非合成）。對照：${benchName} <b>${fmtPct(sBench.totalRet)}</b>；${assetName} 買進持有 <b>${fmtPct(sBH.totalRet)}</b>。`;
   }
   if(strat==='ma'){
-    note += ` 策略：站上 ${maLen} 日線滿倉，跌破保留 <b>${keepPct}%</b>（平均倉位 ${(avgExp*100).toFixed(0)}%）。`;
+    note += ` 策略：依 <b>${signalName}</b> 的 ${maLen} 日線加減碼，跌破保留 <b>${keepPct}%</b>（平均倉位 ${(avgExp*100).toFixed(0)}%）。`;
   }
   $('decayNote').innerHTML = note;
 
