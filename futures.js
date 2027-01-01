@@ -66,7 +66,7 @@
   // ---------- 畫面 ----------
   const $ = id => document.getElementById(id), L = root.TAIEX_LONG;
   const css = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
-  const view = { v: 'split', u: 'money', l: 'log' };
+  const view = { u: 'money', l: 'log' };
   let eqC, ddC, R;
   const wan = x => { const w = x / 1e4; return w >= 1e4 ? (w / 1e4).toFixed(2) + ' 億' : Math.round(w).toLocaleString() + ' 萬'; };
   const pct = (x, n = 1) => x === null ? '—' : (x * 100).toFixed(n) + '%';
@@ -96,24 +96,23 @@
     const D = dd.slice(st), one = (k, s) => { const o = simulate(dd, cc, st, { ...base, low: L.data.map(r => r[2]), lev: num('fLev' + k), cap: num('fCap' + k) * 1e4, sig: s ? sig : null }); return { ...o, ...measure(D, o.nav, o.low), cap: num('fCap' + k) * 1e4 }; };
     const nA = num('fLevA') + ' 倍', nB = num('fLevB') + ' 倍';
     const As = one('A', 1), Ah = one('A', 0), Bs = one('B', 1), Bh = one('B', 0);
-    const sum = (x, y) => { const nav = x.nav.map((v, i) => v + y.nav[i]); return { nav, ...measure(D, nav, x.low.map((v, i) => v + y.low[i])), cap: x.cap + y.cap }; };
-    const Ss = sum(As, Bs), Sh = sum(Ah, Bh), inv = Ss.cap, I = (() => { const nav = cc.slice(st).map(v => v / c[st] * inv); return { nav, ...measure(D, nav, L.data.slice(st, en + 1).map(r => r[2] / c[st] * inv)), cap: inv }; })();
-    R = { D, nA, nB, As, Ah, Bs, Bh, Ss, Sh, I };
+    const inv = 1e6, I = (() => { const nav = cc.slice(st).map(v => v / c[st] * inv); return { nav, ...measure(D, nav, L.data.slice(st, en + 1).map(r => r[2] / c[st] * inv)), cap: inv }; })();
+    R = { D, nA, nB, As, Ah, Bs, Bh };
 
     const card = (k, m) => `<div class="stat"><div class="k">${k}</div><div class="v ${m.bust ? 'neg' : ''}">${m.bust ? '爆倉' : wan(m.end)}</div><div class="s">${m.bust ? `投入 ${wan(m.cap)}・${m.bust} 爆倉，剩 ${wan(m.end)}` : `投入 ${wan(m.cap)}・年化 ${pct(m.cagr)}・最大回檔 ${pct(m.mdd, 0)}`}</div></div>`;
     $('fStats').innerHTML = card(nA + ' 我的策略', As) + card(nA + ' 買進不賣', Ah) + card(nB + ' 我的策略', Bs) + card(nB + ' 買進不賣', Bh);
 
-    const cols = [[nA + ' 策略', As], [nA + ' 抱著', Ah], [nB + ' 策略', Bs], [nB + ' 抱著', Bh], ['合計 策略', Ss], ['合計 抱著', Sh]];
+    const cols = [[nA + ' 策略', As], [nA + ' 抱著', Ah], [nB + ' 策略', Bs], [nB + ' 抱著', Bh]];
     const row = (n, f) => `<tr><td>${n}</td>${cols.map(x => f(x[1])).join('')}</tr>`, cell = s => `<td>${s}</td>`, X = '<td class="neg">爆倉</td>';
     const worst = m => Object.entries(m.years).filter(e => e[1] !== null).sort((a, b) => a[1] - b[1])[0];
     $('fTable').innerHTML = `<thead><tr><th>項目</th>${cols.map(x => `<th>${x[0]}</th>`).join('')}</tr></thead><tbody>`
       + row('投入', m => cell(wan(m.cap))) + row('最後資產', m => m.bust ? `<td class="neg"><b>爆倉</b>（剩 ${wan(m.end)}）</td>` : cell('<b>' + wan(m.end) + '</b>')) + row('年化報酬', m => m.bust ? X : td(m.cagr))
       + row('最大回檔', m => m.bust ? X : td(m.mdd)) + row('回檔最深那天', m => m.bust ? X : cell(m.at)) + row('最慘的一年', m => { if (m.bust) return X; const w = worst(m); return `<td class="${w[1] < 0 ? 'neg' : ''}">${w[0]}：${pct(w[1], 0)}</td>`; })
       + row('年化 ÷ 回檔', m => m.bust ? X : cell(m.mdd ? (m.cagr / -m.mdd).toFixed(2) : '—')) + row('最高實際槓桿', m => cell(m.maxLev ? m.maxLev.toFixed(1) + ' 倍' : '—'))
-      + row('進出次數', m => cell(m.flips === undefined ? '—' : m.flips)) + row('爆倉日', m => m.maxLev === undefined ? cell('—') : m.bust ? `<td class="neg"><b>${m.bust}</b></td>` : cell('沒有')) + '</tbody>';
+      + row('進出次數', m => cell(m.flips)) + row('爆倉日', m => m.bust ? `<td class="neg"><b>${m.bust}</b></td>` : cell('沒有')) + '</tbody>';
 
     const last = c.length - 1, lotsOf = k => Math.round(num('fLev' + k) * num('fCap' + k) * 1e4 / (c[last] * PT));
-    $('fNote').innerHTML = `期間 ${D[0]}～${D[D.length - 1]}（${Ss.yrs.toFixed(1)} 年）。以 ${d[last]} 加權 ${Math.round(c[last]).toLocaleString()} 點換算：${nA}投入 ${wan(As.cap)} ≈ <b>${lotsOf('A')} 口微台</b>，${nB}投入 ${wan(Bs.cap)} ≈ <b>${lotsOf('B')} 口微台</b>。當天收盤的策略訊號是<b>${sig[last] ? '多方' : '空方'}</b>。`;
+    $('fNote').innerHTML = `期間 ${D[0]}～${D[D.length - 1]}（${As.yrs.toFixed(1)} 年）。以 ${d[last]} 加權 ${Math.round(c[last]).toLocaleString()} 點換算：${nA}投入 ${wan(As.cap)} ≈ <b>${lotsOf('A')} 口微台</b>，${nB}投入 ${wan(Bs.cap)} ≈ <b>${lotsOf('B')} 口微台</b>。當天收盤的策略訊號是<b>${sig[last] ? '多方' : '空方'}</b>。`;
 
     $('fYears').innerHTML = `<thead><tr><th>年度</th><th>加權</th>${cols.map(x => `<th>${x[0]}</th>`).join('')}</tr></thead><tbody>`
       + Object.keys(I.years).reverse().map(y => `<tr><td>${y}</td>${td(I.years[y])}${cols.map(x => { const k = x[1].bust && x[1].bust.slice(0, 4); return !k || y < k ? td(x[1].years[y]) : y === k ? X : '<td>—</td>'; }).join('')}</tr>`).join('') + '</tbody>';
@@ -121,10 +120,8 @@
   }
 
   function draw() {
-    const COL = { A: css('--s1'), B: css('--s2'), S: css('--s3'), I: css('--bench') }, { D, nA, nB } = R, base = view.u === 'base', log = view.l === 'log';
-    const S = view.v === 'split'
-      ? [[nA + ' 我的策略', R.As, COL.A, 0], [nA + ' 買進不賣', R.Ah, COL.A, 1], [nB + ' 我的策略', R.Bs, COL.B, 0], [nB + ' 買進不賣', R.Bh, COL.B, 1]]
-      : [['合計 我的策略', R.Ss, COL.S, 0], ['合計 買進不賣', R.Sh, COL.S, 1], ['同樣的錢放加權（不開槓桿）', R.I, COL.I, 0]];
+    const COL = { A: css('--s1'), B: css('--s2') }, { D, nA, nB } = R, base = view.u === 'base', log = view.l === 'log';
+    const S = [[nA + ' 我的策略', R.As, COL.A, 0], [nA + ' 買進不賣', R.Ah, COL.A, 1], [nB + ' 我的策略', R.Bs, COL.B, 0], [nB + ' 買進不賣', R.Bh, COL.B, 1]];
     $('fTitle').textContent = base ? '淨值走勢（起始都設為 100）' : '資產走勢（萬元）';
     const mk = (f) => S.map(([label, m, col, dash]) => ({ label, data: m.bust ? f(m).map((v, i) => i > m.bustAt ? null : v) : f(m), borderColor: col, backgroundColor: 'transparent', borderWidth: dash ? 1.2 : 1.6, borderDash: dash ? [5, 4] : [], pointStyle: 'line', pointRadius: 0, pointHitRadius: 6, tension: 0 }));
     const opts = (fmt, y) => ({
@@ -153,7 +150,7 @@
   $('fCarryTxt').textContent = Object.entries(L.carry).map(([y, v]) => `${y} 年 ${v > 0 ? '+' : ''}${v}%`).join('、');
   $('tabFut').onclick = () => tab('futures'); $('tabEtf').onclick = () => tab('etf');
   $('fRun').onclick = calc; for (const id of ['fRebal', 'fCarry']) $(id).onchange = calc;
-  $('fView').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = ['v', 'u', 'l'].find(x => b.dataset[x]); view[k] = b.dataset[k]; $('fView').querySelectorAll(`[data-${k}]`).forEach(x => x.classList.toggle('on', x === b)); draw(); };
+  $('fView').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = ['u', 'l'].find(x => b.dataset[x]); view[k] = b.dataset[k]; $('fView').querySelectorAll(`[data-${k}]`).forEach(x => x.classList.toggle('on', x === b)); draw(); };
   // 字體載好、或系統切換深淺色時，重畫圖表
   const redraw = () => { if (!$('pageFut').hidden) { if (R) draw(); } else if (typeof run === 'function' && !/^twse$/.test($('dataSource').value)) run(); };
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(redraw);
