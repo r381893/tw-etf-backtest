@@ -6,78 +6,160 @@
 <title>台股 ETF 策略回測（0050／00631L／加權）</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="market-data.js"></script>
+<script src="taiex-long.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Spectral:wght@400;500;600&display=swap">
 <style>
   :root {
-    --bg: #0e1117;
-    --panel: #161b22;
-    --panel2: #1c2333;
-    --border: #2a3140;
-    --text: #e6edf3;
-    --muted: #8b98a9;
-    --green: #26a69a;
-    --red: #ef5350;
-    --accent: #f0b90b;
-    --blue: #4c9aff;
+    color-scheme: dark;
+    --bg:#141a21; --panel:#1d252e; --panel-2:#232c37; --line:#303a45; --ink:#f0efe9; --muted:#a2abaf;
+    --accent:#e2bd66; --accent-ink:#1c1608; --pos:#6fc2a4; --neg:#e2826a; --warn:#e9b44c; --bench:#8a96a3; --grid:rgba(255,255,255,.06);
+    --s1:#7f96c8; --s2:#d9b45e; --s3:#6fb39b;
+    --zh:"LXGW WenKai TC","BiauKai","標楷體","KaiTi",serif;
+    --num:"Spectral",Georgia,"LXGW WenKai TC","BiauKai","標楷體","KaiTi",serif;
   }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    line-height: 1.5;
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { color-scheme:light; --bg:#eceeec; --panel:#f8f8f5; --panel-2:#f0f1ee; --line:#d3d8d6; --ink:#1d242b; --muted:#5d676d; --accent:#9a7320; --accent-ink:#fffaf0; --pos:#2b8a68; --neg:#bd4f36; --warn:#a8700c; --bench:#77828d; --grid:rgba(0,0,0,.07); --s1:#4a67a8; --s2:#a8760f; --s3:#2b8a68; } }
+  :root[data-theme="light"] { color-scheme:light; --bg:#eceeec; --panel:#f8f8f5; --panel-2:#f0f1ee; --line:#d3d8d6; --ink:#1d242b; --muted:#5d676d; --accent:#9a7320; --accent-ink:#fffaf0; --pos:#2b8a68; --neg:#bd4f36; --warn:#a8700c; --bench:#77828d; --grid:rgba(0,0,0,.07); --s1:#4a67a8; --s2:#a8760f; --s3:#2b8a68; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:var(--num); font-size:17px; background:var(--bg); color:var(--ink); line-height:1.65; font-variant-numeric:tabular-nums lining-nums; }
+  header { max-width:1180px; margin:0 auto; padding:44px max(16px,env(safe-area-inset-left)) 0; }
+  .eyebrow { margin:0 0 6px; font:600 13px/1.4 var(--num); letter-spacing:.22em; text-transform:uppercase; color:var(--accent); }
+  header h1 { margin:0 0 8px; font:700 clamp(32px,5vw,50px)/1.2 var(--zh); text-wrap:balance; }
+  header p.sub { margin:0; color:var(--muted); max-width:46em; }
+  .tabs { display:flex; gap:26px; margin-top:26px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .tabs button { width:auto; margin:0 0 -1px; padding:10px 2px; background:none; border:0; border-bottom:2px solid transparent; border-radius:0; color:var(--muted); font-weight:400; font-size:18px; }
+  .tabs button.on { color:var(--ink); border-bottom-color:var(--accent); font-weight:700; }
+  .wrap { display:grid; grid-template-columns:310px minmax(0,1fr); gap:20px; padding:24px max(16px,env(safe-area-inset-left)) 64px; max-width:1180px; margin:0 auto; }
+  .wrap > * { min-width:0; }
+  #pageEtf > .panel, #pageFut > .panel { align-self:start; }
+  .panel, .chart-box, .stat { background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+  .panel, .chart-box { padding:22px; } .chart-box { margin-bottom:20px; }
+  .panel h2, .chart-box h3 { font:700 20px/1.35 var(--zh); margin:0 0 14px; color:var(--ink); }
+  label { display:block; font-size:15px; color:var(--muted); margin:14px 0 5px; }
+  input[type="number"], input[type="date"], select { width:100%; background:var(--panel-2); border:1px solid var(--line); color:var(--ink); border-radius:8px; padding:9px 11px; font:16px/1.4 var(--num); font-variant-numeric:inherit; }
+  :is(input,select,button,summary):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; align-items:end; }
+  input[type="date"] { min-width:0; padding-inline:8px; font-size:15px; }
+  .range-val { float:right; color:var(--ink); }
+  input[type="range"] { width:100%; accent-color:var(--accent); }
+  hr { border:0; border-top:1px solid var(--line); }
+  button { width:100%; margin-top:18px; padding:12px; border:1px solid transparent; border-radius:8px; background:var(--accent); color:var(--accent-ink); font:700 17px/1.3 var(--zh); cursor:pointer; }
+  button:hover { filter:brightness(1.06); }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:20px; }
+  .stats.four { grid-template-columns:repeat(2,1fr); }
+  .stat { padding:16px 20px; }
+  .stat .k { font-size:15px; color:var(--muted); }
+  .stat .v { font:500 40px/1.2 var(--num); font-variant-numeric:tabular-nums lining-nums; }
+  .stat .s { font-size:14px; color:var(--muted); margin-top:4px; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); }
+  .legend-note { font-size:14px; line-height:1.6; color:var(--muted); margin-top:8px; }
+  .table { width:100%; border-collapse:collapse; font-size:15px; }
+  .table th, .table td { text-align:right; padding:8px 9px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .table th:first-child, .table td:first-child { text-align:left; }
+  .table th { color:var(--muted); font-weight:400; font-size:13px; }
+  .scroll { overflow-x:auto; } .scroll .table { min-width:640px; }
+  .tag { display:inline-block; font:400 14px/1.4 var(--zh); padding:3px 12px; border-radius:999px; border:1px solid var(--line); color:var(--muted); vertical-align:middle; }
+  details { margin-top:14px; } summary { cursor:pointer; color:var(--accent); font-size:16px; }
+  .prose { font-size:15px; color:var(--muted); margin-top:8px; } .prose b { color:var(--ink); }
+  .warn { font-size:14px; line-height:1.6; color:var(--warn); border:1px solid var(--warn); padding:12px 14px; border-radius:8px; margin-top:16px; }
+  [hidden] { display:none !important; }
+  .segs { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { width:auto; margin:0; padding:7px 13px; border:0; border-radius:0; background:none; color:var(--muted); font-size:15px; font-weight:400; }
+  .seg button.on { background:var(--panel-2); color:var(--ink); box-shadow:inset 0 -2px var(--accent); }
+  .cv { position:relative; height:400px; } .cv.sm { height:250px; }
+  @media (max-width:900px) {
+    header { padding-top:28px; } .wrap { grid-template-columns:minmax(0,1fr); padding-top:16px; }
+    #pageFut > :last-child, #pageEtf > :last-child { order:-1; }
+    .panel, .chart-box { padding:16px; } .stat { padding:12px 14px; } .stat .v { font-size:28px; } .stats { gap:10px; } .cv { height:320px; }
   }
-  header {
-    padding: 22px 24px;
-    border-bottom: 1px solid var(--border);
-    background: linear-gradient(180deg, #12182100, #0e1117);
-  }
-  header h1 { margin: 0 0 4px; font-size: 20px; }
-  header p { margin: 0; color: var(--muted); font-size: 13px; }
-  .wrap { display: grid; grid-template-columns: 320px 1fr; gap: 16px; padding: 16px 24px 48px; max-width: 1400px; margin: 0 auto; }
-  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
-  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-  .panel h2 { font-size: 14px; margin: 0 0 12px; color: var(--accent); letter-spacing: .5px; }
-  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
-  input[type="number"], select, textarea {
-    width: 100%; background: var(--panel2); border: 1px solid var(--border); color: var(--text);
-    border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit;
-  }
-  textarea { resize: vertical; min-height: 70px; font-family: ui-monospace, monospace; font-size: 12px; }
-  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .range-val { float: right; color: var(--text); font-variant-numeric: tabular-nums; }
-  input[type="range"] { width: 100%; accent-color: var(--accent); }
-  button {
-    width: 100%; margin-top: 16px; padding: 11px; border: none; border-radius: 8px;
-    background: var(--accent); color: #1a1a1a; font-weight: 700; font-size: 14px; cursor: pointer;
-  }
-  button:hover { filter: brightness(1.08); }
-  button.secondary { background: var(--panel2); color: var(--text); border: 1px solid var(--border); font-weight: 500; margin-top: 8px; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
-  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
-  .stat .k { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
-  .stat .v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .pos { color: var(--green); } .neg { color: var(--red); }
-  .chart-box { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 16px; }
-  .chart-box h3 { font-size: 13px; margin: 0 0 10px; color: var(--muted); }
-  .legend-note { font-size: 12px; color: var(--muted); margin-top: 6px; }
-  .table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  .table th, .table td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
-  .table th:first-child, .table td:first-child { text-align: left; }
-  .table th { color: var(--muted); font-weight: 500; }
-  .tag { display:inline-block; font-size:11px; padding:2px 8px; border-radius:20px; background:var(--panel2); border:1px solid var(--border); color:var(--muted); }
-  details { margin-top: 12px; }
-  summary { cursor: pointer; color: var(--blue); font-size: 13px; }
-  .warn { font-size: 12px; color: var(--accent); background: #f0b90b14; border: 1px solid #f0b90b40; padding: 10px; border-radius: 8px; margin-top: 12px; }
 </style>
 </head>
 <body>
 <header>
+  <p class="eyebrow">Backtest · Taiwan</p>
   <h1>台股 ETF 策略回測 <span class="tag">教學／模擬用</span></h1>
-  <p>內建 2020 年起的加權指數、0050、00631L 真實收盤價；也可把加權指數合成「理論正2」來對照。</p>
+  <p class="sub">內建 2020 年起的加權指數、0050、00631L 真實收盤價；也可把加權指數合成「理論正2」來對照。</p>
+  <div class="tabs"><button id="tabEtf" class="on">ETF 回測</button><button id="tabFut">期貨 2 倍 vs 3 倍</button></div>
 </header>
 
-<div class="wrap">
+<div class="wrap" id="pageFut" hidden>
+  <div class="panel" >
+    <h2>參數設定</h2>
+    <div class="row">
+      <div><label>A 帳戶槓桿（倍）</label><input type="number" id="fLevA" value="2" min="0.5" max="6" step="0.5" /></div>
+      <div><label>A 投入（萬元）</label><input type="number" id="fCapA" value="300" min="1" step="10" /></div>
+      <div><label>B 帳戶槓桿（倍）</label><input type="number" id="fLevB" value="3" min="0.5" max="6" step="0.5" /></div>
+      <div><label>B 投入（萬元）</label><input type="number" id="fCapB" value="100" min="1" step="10" /></div>
+    </div>
+    <label>回測期間</label>
+    <select id="fPreset"></select>
+    <div class="row">
+      <div><label>開始日期</label><input type="date" id="fFrom" /></div>
+      <div><label>結束日期</label><input type="date" id="fTo" /></div>
+    </div>
+    <label>多久把口數調回設定倍數</label>
+    <select id="fRebal">
+      <option value="month" selected>每月初調一次</option>
+      <option value="day">每天調</option>
+      <option value="none">進場後口數不動</option>
+    </select>
+    <label>逆價差（期貨和現貨的價差）</label>
+    <select id="fCarry">
+      <option value="real" selected>計入（2017 起用實測）</option>
+      <option value="zero">不計入</option>
+    </select>
+    <hr style="margin:18px 0;" />
+    <label style="margin-top:0">我的策略：加權 10 日線</label>
+    <div class="row">
+      <div><label>均線天數</label><input type="number" id="fMa" value="10" min="2" max="240" /></div>
+      <div><label>連續幾天才算</label><input type="number" id="fDays" value="2" min="1" max="10" /></div>
+      <div><label>翻多：站上 %</label><input type="number" id="fUp" value="1" min="0" max="10" step="0.5" /></div>
+      <div><label>翻空：跌破 %</label><input type="number" id="fDn" value="2" min="0" max="10" step="0.5" /></div>
+    </div>
+    <div class="legend-note" style="margin-top:8px;">收盤確認訊號，隔天收盤進出場。翻空就全部平倉、抱現金，不放空。</div>
+    <label>單邊成本（手續費＋稅＋滑價）%</label>
+    <input type="number" id="fCost" value="0.02" min="0" max="0.5" step="0.01" />
+    <button id="fRun">重新計算</button>
+    <div class="warn">教學用途，非投資建議。這是用加權指數模擬的期貨部位，不是真實對帳單；過去績效不代表未來。</div>
+  </div>
+  <div>
+    <div class="stats four" id="fStats"></div>
+    <div class="chart-box">
+      <h3 id="fTitle">資產走勢（萬元）</h3>
+      <div class="segs" id="fView">
+        <div class="seg"><button data-v="split" class="on">兩個帳戶</button><button data-v="sum">合計</button></div>
+        <div class="seg"><button data-u="money" class="on">金額</button><button data-u="base">從 100 起算</button></div>
+        <div class="seg"><button data-l="log" class="on">對數</button><button data-l="linear">一般</button></div>
+      </div>
+      <div class="cv"><canvas id="fEq"></canvas></div>
+      <div class="legend-note">實線＝我的策略，虛線＝買進不賣。點圖例可以隱藏或顯示單條線。對數刻度：同樣的高度代表同樣的漲跌幅，長期比較看得清楚。</div>
+    </div>
+    <div class="chart-box">
+      <h3>從高點回檔 %</h3>
+      <div class="cv sm"><canvas id="fDd"></canvas></div>
+    </div>
+    <div class="panel" style="margin-bottom:16px">
+      <h2>績效比較</h2>
+      <div class="scroll"><table class="table" id="fTable"></table></div>
+      <div class="legend-note" id="fNote"></div>
+    </div>
+    <div class="panel">
+      <h2>每年報酬</h2>
+      <div class="scroll"><table class="table" id="fYears"></table></div>
+      <details><summary>這是怎麼算的？</summary>
+        <div class="prose">
+          <p><b>口數</b>：資產 × 倍數 ÷（加權指數 × 10 元），四捨五入成整口微台。微台 2024 年才上市，之前是假設有同樣大小的契約。</p>
+          <p><b>逆價差</b>：期貨常比現貨便宜，多單持有到結算會多賺這段。2017/6 起用真實台指期逐年算出；<span id="fCarryTxt"></span>。負數代表期貨比現貨貴，多單反而要倒貼。</p>
+          <p><b>爆倉</b>：資產剩不到部位總值的 2% 就視為被強制平倉，之後不再進場。實際上券商在風險指標低於 25% 時就會砍倉，中途也可能先追繳。</p>
+          <p><b>沒算進去</b>：盤中最低點（只看收盤）、夜盤跳空、閒置現金利息。金額滾到很大以後，實際上也很難照這個口數成交。</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<div class="wrap" id="pageEtf">
   <!-- 左側控制面板 -->
   <div class="panel" id="controls">
     <h2>參數設定</h2>
@@ -100,11 +182,16 @@
         <option value="36">近 3 年</option>
         <option value="60">近 5 年</option>
         <option value="all">全部（自 2020）</option>
+        <option value="custom">自己挑日期</option>
       </select>
+      <div class="row" id="customRange" hidden>
+        <div><label>開始日期</label><input type="date" id="etfFrom" /></div>
+        <div><label>結束日期</label><input type="date" id="etfTo" /></div>
+      </div>
       <div class="legend-note" id="fetchStatus"></div>
     </div>
 
-    <hr style="border-color:var(--border); margin:16px 0;" />
+    <hr style="margin:18px 0;" />
 
     <div id="synthParams">
       <label>正2 每日槓桿倍數 <span class="range-val" id="levVal">2.0</span></label>
@@ -178,7 +265,7 @@
       <table class="table" id="resultTable"></table>
       <details>
         <summary>這些數字怎麼看？</summary>
-        <div style="font-size:12px; color:var(--muted); margin-top:8px;">
+        <div class="prose">
           <p><b>總報酬</b>：整段期間的累積漲跌。<b>年化(CAGR)</b>：換算成每年的複利報酬。</p>
           <p><b>最大回檔(MDD)</b>：從高點跌到低點的最大帳面虧損，衡量「抱得住嗎」。</p>
           <p><b>年化波動</b>：淨值起伏幅度。<b>Sharpe</b>：每承受一單位波動換到多少報酬（越高越好，此處無風險利率設 0）。</p>
@@ -223,11 +310,18 @@ async function fetchTWSE(monthCount){
   return {prices:unique.map(r=>r.close), labels:unique.map(r=>r.date)};
 }
 
+// 自己挑的日期區間
+function inCustom(rows){
+  const a=$('etfFrom').value||'0000', b=$('etfTo').value||'9999';
+  return rows.filter(([date]) => date>=a && date<=b);
+}
+
 // 讀取內建 MARKET 資料（TWII / T0050 / T00631L）
 function loadBuiltIn(key, monthCount){
   const M = window.MARKET && window.MARKET[key];
   if(!M || !Array.isArray(M.data)) throw new Error(`找不到內建資料 ${key}`);
   let rows = M.data;
+  if(monthCount === 'custom') rows = inCustom(rows);
   if(monthCount !== 'all' && monthCount > 0){
     const cutoff = new Date(M.end);
     cutoff.setMonth(cutoff.getMonth() - Number(monthCount));
@@ -280,6 +374,7 @@ function adjustRows(etfRows, refRows){
 function sliceRows(key, monthCount){
   const M = window.MARKET[key];
   let rows = M.data;
+  if(monthCount === 'custom') rows = inCustom(rows);
   if(monthCount !== 'all' && monthCount > 0){
     const cutoff = new Date(M.end);
     cutoff.setMonth(cutoff.getMonth() - Number(monthCount));
@@ -399,12 +494,16 @@ function updateSourceUI(){
   }
 }
 $('dataSource').addEventListener('change', updateSourceUI);
+$('twseMonths').addEventListener('change',e=>{ $('customRange').hidden = e.target.value!=='custom'; });
+if(window.MARKET) for(const id of ['etfFrom','etfTo']){ const el=$(id), T=window.MARKET.TWII; el.min=T.start; el.max=T.end; el.value=id==='etfFrom'?T.start:T.end; }
 $('strategy').addEventListener('change',e=>{
   $('maInputs').style.display=e.target.value==='ma'?'block':'none';
 });
 $('run').addEventListener('click',run);
 
 let equityChart, ddChart;
+const css=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+if(window.Chart){ Chart.defaults.font.family=css('--num'); Chart.defaults.font.size=12; }
 
 function fmtPct(x){ return (x*100).toFixed(1)+'%'; }
 function cls(x){ return x>=0?'pos':'neg'; }
@@ -418,6 +517,7 @@ async function run(){
   const source=$('dataSource').value;
   const period=$('twseMonths').value;
   const runButton=$('run');
+  if(source==='twse' && period==='custom'){ alert('「即時向證交所抓」不支援自己挑日期，請改選近幾年，或換成內建資料。'); return; }
 
   try {
     if(source==='00631L'){
@@ -547,29 +647,29 @@ async function run(){
 
 function drawEquity(labels, bench, bh, st, strat, benchName, assetName){
   const ds=[
-    {label:benchName, data:bench, borderColor:'#8b98a9', backgroundColor:'transparent', borderWidth:1.5, pointRadius:0, tension:.1},
-    {label:assetName+' 買進持有', data:bh, borderColor:'#4c9aff', backgroundColor:'transparent', borderWidth:2, pointRadius:0, tension:.1},
+    {label:benchName, data:bench, borderColor:css('--bench'), backgroundColor:'transparent', borderWidth:1.5, pointRadius:0, tension:.1},
+    {label:assetName+' 買進持有', data:bh, borderColor:css('--s1'), backgroundColor:'transparent', borderWidth:2, pointRadius:0, tension:.1},
   ];
-  if(strat!=='bh') ds.push({label:assetName+' 策略', data:st, borderColor:'#f0b90b', backgroundColor:'transparent', borderWidth:2, pointRadius:0, tension:.1});
+  if(strat!=='bh') ds.push({label:assetName+' 策略', data:st, borderColor:css('--s2'), backgroundColor:'transparent', borderWidth:2, pointRadius:0, tension:.1});
   if(equityChart) equityChart.destroy();
   equityChart=new Chart($('equityChart'),{type:'line',data:{labels,datasets:ds},options:baseOpts()});
 }
 function drawDD(labels, bench, bh, st, strat, benchName, assetName){
   const ds=[
-    {label:benchName, data:bench, borderColor:'#8b98a9', backgroundColor:'#8b98a920', borderWidth:1, pointRadius:0, fill:true, tension:.1},
-    {label:assetName+' 買進持有', data:bh, borderColor:'#4c9aff', backgroundColor:'#4c9aff20', borderWidth:1, pointRadius:0, fill:true, tension:.1},
+    {label:benchName, data:bench, borderColor:css('--bench'), backgroundColor:css('--bench')+'20', borderWidth:1, pointRadius:0, fill:true, tension:.1},
+    {label:assetName+' 買進持有', data:bh, borderColor:css('--s1'), backgroundColor:css('--s1')+'20', borderWidth:1, pointRadius:0, fill:true, tension:.1},
   ];
-  if(strat!=='bh') ds.push({label:assetName+' 策略', data:st, borderColor:'#f0b90b', backgroundColor:'#f0b90b20', borderWidth:1, pointRadius:0, fill:true, tension:.1});
+  if(strat!=='bh') ds.push({label:assetName+' 策略', data:st, borderColor:css('--s2'), backgroundColor:css('--s2')+'20', borderWidth:1, pointRadius:0, fill:true, tension:.1});
   if(ddChart) ddChart.destroy();
   ddChart=new Chart($('ddChart'),{type:'line',data:{labels,datasets:ds},options:baseOpts()});
 }
 function baseOpts(){
   return {
     responsive:true, interaction:{mode:'index',intersect:false},
-    plugins:{legend:{labels:{color:'#e6edf3',boxWidth:14,font:{size:11}}},tooltip:{callbacks:{title:i=>i[0].label}}},
+    plugins:{legend:{labels:{color:css('--ink'),boxWidth:14,font:{size:13}}},tooltip:{callbacks:{title:i=>i[0].label}}},
     scales:{
-      x:{ticks:{color:'#8b98a9',maxTicksLimit:8},grid:{color:'#2a314055'}},
-      y:{ticks:{color:'#8b98a9'},grid:{color:'#2a314055'}}
+      x:{ticks:{color:css('--muted'),maxTicksLimit:8},grid:{color:css('--grid')}},
+      y:{ticks:{color:css('--muted')},grid:{color:css('--grid')}}
     }
   };
 }
@@ -582,5 +682,6 @@ if(!window.MARKET){
   run();
 }
 </script>
+<script src="futures.js"></script>
 </body>
 </html>
