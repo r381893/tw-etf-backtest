@@ -66,6 +66,7 @@
   // ---------- 畫面 ----------
   const $ = id => document.getElementById(id), L = root.TAIEX_LONG;
   const css = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+  if (root.Chart) { Chart.defaults.font.family = css('--num'); Chart.defaults.font.size = 12; }
   const view = { u: 'money', l: 'log' };
   let eqC, ddC, R;
   const wan = x => { const w = x / 1e4; return w >= 1e4 ? (w / 1e4).toFixed(2) + ' 億' : Math.round(w).toLocaleString() + ' 萬'; };
@@ -75,7 +76,7 @@
   function tab(k) {
     for (const [n, p, b] of [['etf', 'pageEtf', 'tabEtf'], ['futures', 'pageFut', 'tabFut']]) { $(p).hidden = n !== k; $(b).classList.toggle('on', n === k); }
     try { history.replaceState(null, '', '#' + k); } catch (e) {}
-    if (k === 'futures') calc(); else if (typeof run === 'function') run();
+    if (k === 'futures') calc(); else if (root.ETF) root.ETF.show();
   }
   api.tab = tab;
 
@@ -152,7 +153,7 @@
   $('fRun').onclick = calc; for (const id of ['fRebal', 'fCarry']) $(id).onchange = calc;
   $('fView').onclick = e => { const b = e.target.closest('button'); if (!b) return; const k = ['u', 'l'].find(x => b.dataset[x]); view[k] = b.dataset[k]; $('fView').querySelectorAll(`[data-${k}]`).forEach(x => x.classList.toggle('on', x === b)); draw(); };
   // 字體載好、或系統切換深淺色時，重畫圖表
-  const redraw = () => { if (!$('pageFut').hidden) { if (R) draw(); } else if (typeof run === 'function' && !/^twse$/.test($('dataSource').value)) run(); };
+  const redraw = () => { if (!$('pageFut').hidden) { if (R) draw(); } else if (root.ETF) root.ETF.show(); };
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(redraw);
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', redraw);
   if (location.hash === '#futures') tab('futures');
