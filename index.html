@@ -14,12 +14,12 @@
     color-scheme: dark;
     --bg:#141a21; --panel:#1d252e; --panel-2:#232c37; --line:#303a45; --ink:#f0efe9; --muted:#a2abaf;
     --accent:#e2bd66; --accent-ink:#1c1608; --pos:#6fc2a4; --neg:#e2826a; --warn:#e9b44c; --bench:#8a96a3; --grid:rgba(255,255,255,.06);
-    --s1:#7f96c8; --s2:#d9b45e; --s3:#6fb39b;
+    --s1:#7f96c8; --s2:#d9b45e; --s3:#6fb39b; --f1:#5577d0; --f2:#3fae98; --f3:#c08a1c; --f4:#c94f5a;
     --zh:"LXGW WenKai TC","BiauKai","標楷體","KaiTi",serif;
     --num:"Spectral",Georgia,"LXGW WenKai TC","BiauKai","標楷體","KaiTi",serif;
   }
-  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { color-scheme:light; --bg:#eceeec; --panel:#f8f8f5; --panel-2:#f0f1ee; --line:#d3d8d6; --ink:#1d242b; --muted:#5d676d; --accent:#9a7320; --accent-ink:#fffaf0; --pos:#2b8a68; --neg:#bd4f36; --warn:#a8700c; --bench:#77828d; --grid:rgba(0,0,0,.07); --s1:#4a67a8; --s2:#a8760f; --s3:#2b8a68; } }
-  :root[data-theme="light"] { color-scheme:light; --bg:#eceeec; --panel:#f8f8f5; --panel-2:#f0f1ee; --line:#d3d8d6; --ink:#1d242b; --muted:#5d676d; --accent:#9a7320; --accent-ink:#fffaf0; --pos:#2b8a68; --neg:#bd4f36; --warn:#a8700c; --bench:#77828d; --grid:rgba(0,0,0,.07); --s1:#4a67a8; --s2:#a8760f; --s3:#2b8a68; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { color-scheme:light; --bg:#eceeec; --panel:#f8f8f5; --panel-2:#f0f1ee; --line:#d3d8d6; --ink:#1d242b; --muted:#5d676d; --accent:#9a7320; --accent-ink:#fffaf0; --pos:#2b8a68; --neg:#bd4f36; --warn:#a8700c; --bench:#77828d; --grid:rgba(0,0,0,.07); --s1:#4a67a8; --s2:#a8760f; --s3:#2b8a68; --f1:#2f55b0; --f2:#3aa58c; --f3:#b8860b; --f4:#b03a5b; } }
+  :root[data-theme="light"] { color-scheme:light; --bg:#eceeec; --panel:#f8f8f5; --panel-2:#f0f1ee; --line:#d3d8d6; --ink:#1d242b; --muted:#5d676d; --accent:#9a7320; --accent-ink:#fffaf0; --pos:#2b8a68; --neg:#bd4f36; --warn:#a8700c; --bench:#77828d; --grid:rgba(0,0,0,.07); --s1:#4a67a8; --s2:#a8760f; --s3:#2b8a68; --f1:#2f55b0; --f2:#3aa58c; --f3:#b8860b; --f4:#b03a5b; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:var(--num); font-size:17px; background:var(--bg); color:var(--ink); line-height:1.65; font-variant-numeric:tabular-nums lining-nums; }
   header { max-width:1180px; margin:0 auto; padding:44px max(16px,env(safe-area-inset-left)) 0; }
@@ -49,6 +49,7 @@
   .stats.four { grid-template-columns:repeat(2,1fr); }
   .stat { padding:16px 20px; }
   .stat .k { font-size:15px; color:var(--muted); }
+  .dot { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:8px; vertical-align:-1px; }
   .stat .v { font:500 40px/1.2 var(--num); font-variant-numeric:tabular-nums lining-nums; }
   .stat .s { font-size:14px; color:var(--muted); margin-top:4px; }
   .pos { color:var(--pos); } .neg { color:var(--neg); }
@@ -79,7 +80,7 @@
 <header>
   <p class="eyebrow">Backtest · Taiwan</p>
   <h1>台股 ETF 策略回測 <span class="tag">教學／模擬用</span></h1>
-  <p class="sub">加權、0050、00631L 抱著、00631L 照策略做，四個方向從 2014 年同一天起跑；另有期貨 2 倍和 3 倍的長期比較。</p>
+  <p class="sub">加權（含息）、0050、00631L 抱著、00631L 照策略做，四個方向從 2014 年同一天起跑；另有期貨 2 倍和 3 倍的長期比較。</p>
   <div class="tabs"><button id="tabEtf" class="on">ETF 四方比較</button><button id="tabFut">期貨 2 倍 vs 3 倍</button></div>
 </header>
 
@@ -135,7 +136,7 @@
         <div class="seg"><button data-l="log" class="on">對數</button><button data-l="linear">一般</button></div>
       </div>
       <div class="cv"><canvas id="fEq"></canvas></div>
-      <div class="legend-note">實線＝我的策略，虛線＝買進不賣。點圖例可以隱藏或顯示單條線。對數刻度：同樣的高度代表同樣的漲跌幅，長期比較看得清楚。</div>
+      <div class="legend-note">點圖例可以隱藏或顯示單條線。對數刻度：同樣的高度代表同樣的漲跌幅，長期比較看得清楚。</div>
     </div>
     <div class="chart-box">
       <h3>從高點回檔 %（含盤中最低）</h3>
@@ -178,7 +179,8 @@
       <div><label>翻多：站上 %</label><input type="number" id="eUp" value="1" min="0" max="10" step="0.5" /></div>
       <div><label>翻空：跌破 %</label><input type="number" id="eDn" value="2" min="0" max="10" step="0.5" /></div>
     </div>
-    <div class="legend-note">收盤確認訊號，隔天收盤進出場。翻多全買正二，翻空全賣、抱現金。</div>
+    <label>單趟成本 %</label><input type="number" id="eCost" value="0.2" min="0" max="2" step="0.05" />
+    <div class="legend-note">手續費＋證交稅＋滑價，買賣各扣一次。收盤確認訊號，隔天收盤進出場；翻多全買正二，翻空全賣、抱現金。</div>
     <button id="run">重新計算</button>
     <div class="warn">教學用途，非投資建議。過去績效不代表未來。</div>
   </div>
@@ -188,12 +190,13 @@
       <div class="segs"><div class="seg" id="eLog"><button data-l="log" class="on">對數</button><button data-l="linear">一般</button></div></div>
       <div class="cv"><canvas id="equityChart"></canvas></div></div>
     <div class="chart-box"><h3>從高點回檔 %</h3><div class="cv sm"><canvas id="ddChart"></canvas></div></div>
-    <div class="panel" style="margin-bottom:20px"><h2>績效比較</h2><div class="scroll"><table class="table" id="resultTable"></table></div><div class="legend-note" id="eNote"></div></div>
+    <div class="panel" style="margin-bottom:20px"><h2>績效比較</h2><div class="scroll"><table class="table" id="resultTable"></table></div><div class="legend-note" id="eNote"></div>
+      <div class="warn" id="eWarn"><b>策略的數字偏樂觀。</b>用 2014/10～2026/12 的資料試 288 組均線參數（單趟成本 0.2%），預設這組剛好是第 1 名：年化約 40%，中間水準是 24.5%，只有 13% 的組合贏過抱著正二。以後很難這麼好，別當成預期報酬。</div></div>
     <div class="panel"><h2>每年報酬</h2><div class="scroll"><table class="table" id="eYears"></table></div>
       <details><summary>這是怎麼算的？</summary><div class="prose">
         <p><b>起點</b>：2014/10/31，00631L 上市那天。四個方向同一天投入同樣的錢。</p>
-        <p><b>股價</b>：00631L 和 0050 都用真實收盤價，已還原分割；0050 含配息再投入。加權指數不含股息，所以和 0050 比會稍微吃虧。</p>
-        <p><b>成本</b>：策略買進 0.04%、賣出 0.14%（含證交稅）。抱著不動的沒有算成本；空手時的現金不計利息。</p>
+        <p><b>股價</b>：00631L 和 0050 都用真實收盤價，已還原分割；0050 含配息再投入。加權用證交所的「發行量加權股價報酬指數」，也含股息。策略訊號看的是一般的加權指數。</p>
+        <p><b>成本</b>：策略每次買或賣都扣單趟成本，預設 0.2%。抱著不動的沒有算成本；空手時的現金不計利息。</p>
         <p><b>回檔</b>：這一頁只看收盤價，不含盤中最低。</p>
       </div></details></div>
   </div>

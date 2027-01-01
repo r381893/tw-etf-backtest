@@ -100,8 +100,8 @@
     const inv = 1e6, I = (() => { const nav = cc.slice(st).map(v => v / c[st] * inv); return { nav, ...measure(D, nav, L.data.slice(st, en + 1).map(r => r[2] / c[st] * inv)), cap: inv }; })();
     R = { D, nA, nB, As, Ah, Bs, Bh };
 
-    const card = (k, m) => `<div class="stat"><div class="k">${k}</div><div class="v ${m.bust ? 'neg' : ''}">${m.bust ? '爆倉' : wan(m.end)}</div><div class="s">${m.bust ? `投入 ${wan(m.cap)}・${m.bust} 爆倉，剩 ${wan(m.end)}` : `投入 ${wan(m.cap)}・年化 ${pct(m.cagr)}・最大回檔 ${pct(m.mdd, 0)}`}</div></div>`;
-    $('fStats').innerHTML = card(nA + ' 我的策略', As) + card(nA + ' 買進不賣', Ah) + card(nB + ' 我的策略', Bs) + card(nB + ' 買進不賣', Bh);
+    const card = (k, m, c) => `<div class="stat"><div class="k"><span class="dot" style="background:var(${c})"></span>${k}</div><div class="v ${m.bust ? 'neg' : ''}">${m.bust ? '爆倉' : wan(m.end)}</div><div class="s">${m.bust ? `投入 ${wan(m.cap)}・${m.bust} 爆倉，剩 ${wan(m.end)}` : `投入 ${wan(m.cap)}・年化 ${pct(m.cagr)}・最大回檔 ${pct(m.mdd, 0)}`}</div></div>`;
+    $('fStats').innerHTML = card(nA + ' 我的策略', As, '--f1') + card(nA + ' 買進不賣', Ah, '--f2') + card(nB + ' 我的策略', Bs, '--f3') + card(nB + ' 買進不賣', Bh, '--f4');
 
     const cols = [[nA + ' 策略', As], [nA + ' 抱著', Ah], [nB + ' 策略', Bs], [nB + ' 抱著', Bh]];
     const row = (n, f) => `<tr><td>${n}</td>${cols.map(x => f(x[1])).join('')}</tr>`, cell = s => `<td>${s}</td>`, X = '<td class="neg">爆倉</td>';
@@ -121,10 +121,10 @@
   }
 
   function draw() {
-    const COL = { A: css('--s1'), B: css('--s2') }, { D, nA, nB } = R, base = view.u === 'base', log = view.l === 'log';
-    const S = [[nA + ' 我的策略', R.As, COL.A, 0], [nA + ' 買進不賣', R.Ah, COL.A, 1], [nB + ' 我的策略', R.Bs, COL.B, 0], [nB + ' 買進不賣', R.Bh, COL.B, 1]];
+    const { D, nA, nB } = R, base = view.u === 'base', log = view.l === 'log';
+    const S = [[nA + ' 我的策略', R.As, css('--f1'), 0], [nA + ' 買進不賣', R.Ah, css('--f2'), 1], [nB + ' 我的策略', R.Bs, css('--f3'), 0], [nB + ' 買進不賣', R.Bh, css('--f4'), 1]];
     $('fTitle').textContent = base ? '淨值走勢（起始都設為 100）' : '資產走勢（萬元）';
-    const mk = (f) => S.map(([label, m, col, dash]) => ({ label, data: m.bust ? f(m).map((v, i) => i > m.bustAt ? null : v) : f(m), borderColor: col, backgroundColor: 'transparent', borderWidth: dash ? 1.2 : 1.6, borderDash: dash ? [5, 4] : [], pointStyle: 'line', pointRadius: 0, pointHitRadius: 6, tension: 0 }));
+    const mk = (f) => S.map(([label, m, col, hold]) => ({ label, data: m.bust ? f(m).map((v, i) => i > m.bustAt ? null : v) : f(m), borderColor: col, backgroundColor: 'transparent', borderWidth: hold ? 1.3 : 1.8, pointStyle: 'line', pointRadius: 0, pointHitRadius: 6, tension: 0 }));
     const opts = (fmt, y) => ({
       responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
       plugins: { legend: { labels: { color: css('--ink'), usePointStyle: true, pointStyleWidth: 30, boxHeight: 8, font: { size: 13 } } }, tooltip: { callbacks: { label: i => ` ${i.dataset.label}：${fmt(i.parsed.y)}` } } },

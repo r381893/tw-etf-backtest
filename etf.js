@@ -1,14 +1,13 @@
 // 加權、0050、00631L 抱著、00631L 策略：四種方向比較（2014-10-31 正二上市起）。
 (function (root) {
-  const FB = 0.0004, FS = 0.0014;   // ETF 買 0.04%；賣 0.04%＋證交稅 0.1%
-  // 昨天收盤的訊號、今天收盤成交；停牌日不交易
-  function strategy(px, sig, halt, cap) {
+  // 昨天收盤的訊號、今天收盤成交；停牌日不交易。cost＝單趟成本（手續費＋證交稅＋滑價，買賣各算一次）
+  function strategy(px, sig, halt, cap, cost) {
     let cash = cap, u = 0, trades = 0, held = 0; const nav = [];
     px.forEach((p, i) => {
       const want = sig[i];
       if (!halt[i]) {
-        if (want && !u) { u = cash / (p * (1 + FB)); cash = 0; trades++; }
-        else if (!want && u) { cash = u * p * (1 - FS); u = 0; trades++; }
+        if (want && !u) { u = cash / (p * (1 + cost)); cash = 0; trades++; }
+        else if (!want && u) { cash = u * p * (1 - cost); u = 0; trades++; }
       }
       if (u) held++;
       nav.push(cash + u * p);
@@ -32,8 +31,8 @@
     const close = T.data.map(r => r[1]), at = new Map(T.data.map((r, i) => [r[0], i]));
     const sig = F.signal(close, num('eMa'), num('eUp'), num('eDn'), num('eDays')), days = rows.map(r => r[0]), ix = days.map(d => at.get(d));
     const hold = a => ({ nav: a.map(v => v / a[0] * cap) });
-    const st = strategy(rows.map(r => r[2]), ix.map(i => sig[i - 1]), days.map(d => halt.has(d)), cap);
-    const S = [['加權指數', hold(ix.map(i => close[i])), '--bench'], ['0050 抱著', hold(rows.map(r => r[1])), '--s3'], ['00631L 抱著', hold(rows.map(r => r[2])), '--s1'], ['00631L 策略', st, '--s2']]
+    const st = strategy(rows.map(r => r[2]), ix.map(i => sig[i - 1]), days.map(d => halt.has(d)), cap, Math.max(0, num('eCost')) / 100);
+    const S = [['加權（含息）', hold(rows.map(r => r[3])), '--bench'], ['0050 抱著', hold(rows.map(r => r[1])), '--s3'], ['00631L 抱著', hold(rows.map(r => r[2])), '--s1'], ['00631L 策略', st, '--s2']]
       .map(([name, o, color]) => ({ name, color, ...o, ...F.measure(days, [cap, ...o.nav.slice(1)]) }));
     R = { days, S };
     $('stats').innerHTML = S.map(s => `<div class="stat"><div class="k"><span class="dot" style="background:var(${s.color})"></span>${s.name}</div><div class="v">${wan(s.end)}</div><div class="s">年化 ${pct(s.cagr)}・最大回檔 ${pct(s.mdd, 0)}</div></div>`).join('');
